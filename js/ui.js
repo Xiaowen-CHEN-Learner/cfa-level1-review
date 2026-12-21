@@ -153,7 +153,7 @@
     h += '<p class="plan">' + (d ? '<b>' + plural(d, 'day') + '</b> until the exam window opens. ' : 'The exam window is open. ') +
       (left ? plural(left, 'chapter') + ' left' + (d > 14 ? ': about ' + (per <= 1 ? 'one' : (Math.ceil(per * 2) / 2)) + ' a day leaves the last two weeks for mixed practice.' : '.') : '') +
       (td ? ' Today: ' + td[0] + ' answered, ' + td[1] + ' right.' : '') + '</p>';
-    h += '<h2>Progress by topic</h2>' + ledger();
+    h += '<h2>Progress by topic</h2>' + ledger() + '<p class="meta fine">An independent study aid, not affiliated with or endorsed by CFA Institute.</p>';
     return h;
   }
   function ledger() {
@@ -281,8 +281,10 @@
     return '<h1>Settings</h1><form id="sform"><label class="lbl" for="exam">My exam date</label><input type="date" id="exam" value="' + esc(S.exam) + '">' +
       '<p class="meta">The February 2027 Level I window runs from 22 to 28 February. Set the day of your own appointment.</p>' +
       '<label class="lbl" for="theme">Appearance</label><select id="theme">' + ['auto', 'light', 'dark'].map(x => '<option value="' + x + '"' + (S.theme === x ? ' selected' : '') + '>' + { auto: 'Match my device', light: 'Light', dark: 'Dark' }[x] + '</option>').join('') + '</select></form>' +
-      '<h2>My progress</h2><p class="meta">' + plural(answered, 'question') + ' answered so far. Progress is stored in this browser only. To move it to another device, download it here and load it there.</p>' +
-      '<div class="after"><button class="btn ghost" data-act="export">Download my progress</button><label class="btn ghost filebtn">Load a progress file<input type="file" id="impfile" accept="application/json,.json"></label><button class="btn ghost danger" data-act="reset">Erase my progress</button></div>' +
+      '<h2>My progress</h2><p class="meta">' + plural(answered, 'question') + ' answered so far. Progress is stored in this browser only. To move it to another device, copy or download it here and load it there. Loading replaces what is on this device.</p>' +
+      '<div class="after"><button class="btn ghost" data-act="copyprogress">Copy my progress</button><button class="btn ghost" data-act="export">Download it as a file</button><label class="btn ghost filebtn">Load a progress file<input type="file" id="impfile" accept="application/json,.json"></label></div>' +
+      '<label class="lbl" for="pastein">Or paste progress copied on another device</label><textarea id="pastein" rows="3" spellcheck="false" autocomplete="off"></textarea>' +
+      '<div class="after"><button class="btn ghost" data-act="pasteprogress">Load pasted progress</button><button class="btn ghost danger" data-act="reset">Erase my progress</button></div>' +
       '<h2>About</h2><p class="meta">An independent study tool written for the 2027 CFA Level I curriculum (102 learning modules). Lessons and questions are original summaries and are no substitute for the official curriculum, which you should treat as the final word. Not affiliated with or endorsed by CFA Institute. CFA® and Chartered Financial Analyst® are trademarks owned by CFA Institute.</p>';
   }
 
@@ -332,9 +334,15 @@
     s.i++; if (s.i >= s.qs.length) finish();
     saveSession(); render();
   }
-  function copy(text) {
+  function copy(text, msg) {
     const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) { /* ignore */ } t.remove(); };
-    (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).catch(fallback) : Promise.resolve(fallback())).then(() => toast('Copied. Paste it into your assistant.'));
+    (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).catch(fallback) : Promise.resolve(fallback())).then(() => toast(msg));
+  }
+  function loadProgress(text) {
+    let x = null;
+    try { x = JSON.parse(text); } catch (e) { /* not JSON */ }
+    if (!x || x.v !== 1 || !x.c || !x.m) return toast('That is not progress saved from this app.');
+    S = Object.assign(blank(), x); session = null; save(); saveSession(); CFA.setCustom(S.custom); applyTheme(); render(); toast('Progress loaded.');
   }
   const acts = {
     quiz: el => startModule(el.dataset.id),
@@ -347,7 +355,9 @@
     skip: next,
     leave: () => { location.hash = '#/'; },
     endset: () => { session = null; saveSession(); },
-    copyprompt: () => copy(aiPrompt()),
+    copyprompt: () => copy(aiPrompt(), 'Copied. Paste it into your assistant.'),
+    copyprogress: () => copy(JSON.stringify(S), 'Copied. Paste it into this app on your other device.'),
+    pasteprogress: () => loadProgress(document.getElementById('pastein').value),
     aiimport: () => {
       const r = CFA.parseImport(document.getElementById('aiin').value);
       if (!r || !r.ok.length) return toast(r && r.bad ? 'None of those questions had the expected fields.' : 'That does not look like the JSON the request asks for.');
@@ -360,7 +370,13 @@
       a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' }));
       a.download = 'cfa-review-progress-' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); a.remove();
     },
-    reset: () => { if (confirm('Erase all progress and the mistake notebook on this device? This cannot be undone.')) { S = blank(); session = null; save(); saveSession(); CFA.setCustom([]); applyTheme(); render(); toast('Progress erased.'); } }
+    reset: el => {
+      if (!el.dataset.armed) {
+        el.dataset.armed = '1'; el.textContent = 'Tap again to erase everything';
+        return void setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = 'Erase my progress'; } }, 4000);
+      }
+      S = blank(); session = null; save(); saveSession(); CFA.setCustom([]); applyTheme(); render(); toast('Progress erased.');
+    }
   };
   app.addEventListener('click', e => {
     const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
@@ -380,10 +396,7 @@
     if (t.id === 'theme') { S.theme = t.value; save(); applyTheme(); }
     if (t.id === 'impfile' && t.files[0]) {
       const rd = new FileReader();
-      rd.onload = () => {
-        try { const x = JSON.parse(rd.result); if (!x || x.v !== 1 || !x.c || !x.m) throw 0; S = Object.assign(blank(), x); save(); CFA.setCustom(S.custom); applyTheme(); render(); toast('Progress loaded.'); }
-        catch (err) { toast('That file is not a progress file from this app.'); }
-      };
+      rd.onload = () => loadProgress(rd.result);
       rd.readAsText(t.files[0]);
     }
   });
@@ -397,5 +410,5 @@
 
   window.addEventListener('hashchange', () => render());
   applyTheme(); render();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  try { if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) { /* offline copy unavailable here */ }
 })();

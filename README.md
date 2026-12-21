@@ -11,7 +11,7 @@ A study app for the **February 2027 CFA Level I exam**, built on the 2027 curric
 3. **The notebook writes new questions on those concepts.** Calculation questions come back with new numbers; concept questions come back as new combinations of statements or as questions you have not seen. A weak spot clears after two correct answers in a row.
 4. **Mixed practice** draws questions across topics in proportion to the exam weights, with an optional timed mode at 90 seconds a question.
 
-Progress is stored in your browser only. Use *Settings → Download my progress* to move it between your phone and your laptop. The app works offline after the first visit and can be added to a phone's home screen.
+Progress is stored in your browser only. Use *Settings → Copy my progress* (or download it as a file) to move it between your phone and your laptop. The app works offline after the first visit and can be added to a phone's home screen.
 
 ## What is in it
 

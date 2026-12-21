@@ -65,7 +65,9 @@ p { margin: 0 0 14px; }
 .link { font: inherit; color: inherit; background: none; border: 0; padding: 8px 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .lbl { display: block; font-size: 14px; font-weight: 500; margin: 18px 0 6px; }
 input[type=date], select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; font: 400 16px/1.4 var(--sans); color: var(--ink); background: var(--sheet); border: 1px solid var(--graphite); border-radius: 4px; }
-textarea { font: 400 13px/1.5 var(--mono); margin-bottom: 10px; }
+/* 16px keeps iOS Safari from zooming the page when a field is focused */
+textarea { font: 400 16px/1.4 var(--mono); margin-bottom: 10px; }
+.fine { margin-top: 28px; font-size: 13px; }
 fieldset { border: 0; padding: 0; margin: 0 0 22px; }
 legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
