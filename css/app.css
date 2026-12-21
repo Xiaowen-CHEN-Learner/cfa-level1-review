@@ -36,12 +36,13 @@ mark { color: inherit; background: linear-gradient(transparent 52%, var(--hi) 52
 b { font-weight: 600; }
 
 /* ----- frame ----- */
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 44rem; margin: 0 auto; padding: 14px 20px 12px; border-bottom: 1px solid var(--rule); }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 44rem; margin: 0 auto; padding: 14px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); border-bottom: 1px solid var(--rule); }
 .brand { font: 600 17px/1.2 var(--serif); text-decoration: none; }
 .days { font-size: 13px; font-weight: 500; text-decoration: none; padding: 4px 10px; border: 1px solid var(--ink); border-radius: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-main { max-width: 44rem; margin: 0 auto; padding: 24px 20px 32px; }
+/* the side insets keep text clear of the notch when a phone is turned sideways */
+main { max-width: 44rem; margin: 0 auto; padding: 24px max(20px, env(safe-area-inset-right)) 32px max(20px, env(safe-area-inset-left)); }
 main:focus { outline: none; }
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; background: var(--paper); border-top: 1px solid var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; background: var(--paper); border-top: 1px solid var(--ink); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .tabs a { flex: 1; max-width: 11rem; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 8px; font-size: 12px; font-weight: 500; color: var(--graphite); text-decoration: none; border-top: 3px solid transparent; margin-top: -1px; }
 .tabs a[aria-current] { color: var(--ink); border-top-color: var(--ink); font-weight: 600; }
 .tabs svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
