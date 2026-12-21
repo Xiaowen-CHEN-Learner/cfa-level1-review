@@ -5,7 +5,7 @@ const CORE = ['./', 'index.html', 'css/app.css', 'js/core.js', 'js/ui.js', 'mani
   'data/01-quant.js', 'data/02-economics.js', 'data/03-corporate-finance.js', 'data/04-fsa.js', 'data/05-equities.js',
   'data/06-fixed-income.js', 'data/07-derivatives.js', 'data/08-alternatives.js', 'data/09-portfolio.js', 'data/10-ethics.js',
   'assets/fonts/ibm-plex-sans-latin-400-normal.woff2', 'assets/fonts/ibm-plex-sans-latin-500-normal.woff2', 'assets/fonts/ibm-plex-sans-latin-600-normal.woff2',
-  'assets/fonts/ibm-plex-sans-greek-400-normal.woff2', 'assets/fonts/ibm-plex-serif-latin-400-normal.woff2', 'assets/fonts/ibm-plex-serif-latin-600-normal.woff2',
+  'assets/fonts/ibm-plex-sans-greek-400-normal.woff2', 'assets/fonts/ibm-plex-sans-greek-600-normal.woff2', 'assets/fonts/ibm-plex-serif-latin-400-normal.woff2', 'assets/fonts/ibm-plex-serif-latin-600-normal.woff2',
   'assets/fonts/ibm-plex-mono-latin-400-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
 /* Cache storage is shared by every site on this address (all of <user>.github.io), so only this app's own old caches are removed. */
