@@ -1,0 +1,78 @@
+// Regression checks for the mistake notebook and mixed practice. Run with Node.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import CFA from '../js/core.js';
+
+const data = new URL('../data/', import.meta.url);
+for (const file of fs.readdirSync(data).filter(f => f.endsWith('.js')).sort()) {
+  await import(new URL(file, data));
+}
+
+const signature = q => JSON.stringify([q.q, q.o.slice().sort()]);
+function drill(id, concept, seen = {}) {
+  const used = {}, qs = [], rng = CFA.R(73);
+  for (let i = 0; i < 3; i++) {
+    const q = CFA.fresh(id, concept, seen, rng, used);
+    if (!q) break;
+    assert.equal(q.mod, id);
+    assert.equal(q.c, concept);
+    assert.equal(!!q.repeat, !!seen[q.key]);
+    used[q.key] = (used[q.key] || 0) + 1;
+    qs.push(q);
+  }
+  assert.equal(new Set(qs.map(signature)).size, qs.length);
+  return qs;
+}
+
+let concepts = 0;
+for (const m of Object.values(CFA.mods)) {
+  const seen = Object.fromEntries(m.qs.map(q => [q.id, true]));
+  for (const c of new Set([...m.qs, ...m.st, ...m.gen].map(q => q.c))) {
+    assert.ok(drill(m.id, c, seen).length, m.id + ' ' + c);
+    concepts++;
+  }
+}
+assert.deepEqual(drill('qm1', 'No matching concept'), []);
+
+function mix(n, allow, seed = 45) {
+  const qs = CFA.mix(n, allow, {}, CFA.R(seed));
+  assert.equal(new Set(qs.map(q => q.key)).size, qs.length);
+  assert.equal(new Set(qs.map(signature)).size, qs.length);
+  assert.ok(qs.every(q => allow(CFA.mods[q.mod])));
+  return qs;
+}
+
+const all = () => true;
+const weight = t => t.w[0] + t.w[1];
+const total = CFA.topics.reduce((sum, t) => sum + weight(t), 0);
+for (const n of [10, 30, 90]) {
+  const qs = mix(n, all);
+  assert.equal(qs.length, n);
+  assert.deepEqual(qs, mix(n, all));
+  for (const t of CFA.topics) {
+    const mine = qs.filter(q => CFA.mods[q.mod].topic === t);
+    assert.ok(Math.abs(mine.length - n * weight(t) / total) < 1);
+    assert.equal(new Set(mine.map(q => q.mod)).size, Math.min(t.mods.length, mine.length));
+  }
+}
+assert.equal(mix(90, () => false).length, 0);
+const first = CFA.mods.qm1;
+const capacity = first.qs.length + first.gen.length + first.st.reduce((n, p) => n + CFA._.poolCombos(p).length, 0);
+assert.equal(mix(90, m => m === first).length, capacity);
+const redistributed = mix(90, m => m === first || m.topic.id === 'ec');
+assert.equal(redistributed.length, 90);
+assert.equal(redistributed.filter(q => q.mod === first.id).length, capacity);
+const chapter = mix(10, m => m === first);
+assert.equal(chapter.filter(q => q.src !== 'st').length, first.qs.length + first.gen.length);
+
+// A written-only concept can be retried without awarding credit for a different concept.
+const item = { mod: first.id, c: 'Extra', q: 'Which one?', a: 'A', w: ['B', 'C'], e: 'A' };
+CFA.setCustom([{ ...item, id: 'one' }, { ...item, id: 'two', q: 'Another one?' }]);
+const retries = drill(first.id, item.c, { 'ai.one': true });
+assert.deepEqual(retries.map(q => q.key), ['ai.two', 'ai.one']);
+assert.equal(retries[1].repeat, true);
+
+// A generator with no variety should stop after its first draw.
+first.gen.push({ c: 'Constant', f: () => item });
+assert.equal(drill(first.id, 'Constant').length, 1);
+console.log('Practice engine checks passed for ' + concepts + ' concepts, weighted sets, narrow scopes and retries.');

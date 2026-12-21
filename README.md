@@ -6,12 +6,15 @@ A study app for the **February 2027 CFA Level I exam**, built on the 2027 curric
 
 ## How it works
 
-1. **Each chapter is a short lesson, then questions.** A lesson has the main idea, the key points, the formulas, a worked example for calculation chapters and the usual exam traps. The questions follow straight after.
-2. **Every question you miss is filed in the mistake notebook**, under the concept it tests.
-3. **The notebook writes new questions on those concepts.** Calculation questions come back with new numbers; concept questions come back as new combinations of statements or as questions you have not seen. A weak spot clears after two correct answers in a row.
-4. **Mixed practice** draws questions across topics in proportion to the exam weights, with an optional timed mode at 90 seconds a question.
+- **Today** resumes an unfinished set or the last unfinished chapter you opened. The study plan uses the date in Settings and reserves the final two weeks for review.
+- **Chapters** searches the lessons, key ideas, formulas and exam traps. A chapter counts as complete when you finish its quiz.
+- **Formulas** brings together 202 formula and reference entries and seven ethics standards. Search by topic, bookmark individual entries, or hide answers and reveal them one at a time.
+- **Mistakes** records incorrect answers by concept. Two consecutive correct answers on that same concept clear a weak spot. A drill can use another draw from a calculation generator, a different statement combination or a matching written question.
+- **Practice** offers sets of 10, 30 or 90 questions across all chapters, opened chapters, either exam session or one topic. It uses midpoint topic weights and shows the available question count before you begin. A timed set gives you 90 seconds per question on a shared clock. The clock keeps running when you leave. Flag questions and revisit blanks before submitting. Unanswered questions lower the set score and can be retried separately. Only attempted questions affect topic accuracy and the mistake notebook.
 
-Progress is stored in your browser only. Use *Settings → Copy my progress* (or download it as a file) to move it between your phone and your laptop. The app works offline after the first visit and can be added to a phone's home screen.
+Progress is stored in this browser. In Settings, copy or download progress to transfer your study record and bookmarks. An in-progress set stays on the original device. Restoring a backup replaces the destination record after validation and confirmation. The app works offline once Settings confirms the files have been saved.
+
+See the [CFA Institute Level I exam guide](https://www.cfainstitute.org/programs/cfa-program/candidate-resources/level-i-exam) for the official session format and 2027 topic weights.
 
 ## What is in it
 
@@ -41,6 +44,14 @@ gen: [['Concept', (R, F, M) => ({ q: 'Question', a: 'answer', w: ['wrong', 'wron
 ```
 
 The correct answer is always written first; the app orders the options. Run `node tools/validate.mjs` after any change. It checks every question and runs every generator 300 times. Add `--sample qm` to print one question from each generator in a topic.
+
+To check question selection, progress compatibility, timed review and grading, run the dependency-free tests.
+
+```sh
+node tools/test-engine.mjs
+node tools/test-progress.mjs
+node tools/test-study.mjs
+```
 
 The mistake notebook can also build a request for an AI assistant and import the questions it returns.
 

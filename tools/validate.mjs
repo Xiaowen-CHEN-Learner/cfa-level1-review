@@ -36,7 +36,7 @@ for (const t of CFA.topics) {
       nq++;
       if ([q.c, q.q, q.a, q.w[0], q.w[1], q.e].some(bad)) err(m, 'question ' + q.id + ' has an empty field');
       if (new Set([q.a, q.w[0], q.w[1]]).size !== 3) err(m, 'question ' + q.id + ' has duplicate options');
-      if (!fresh.has(q.c)) warn(m, `concept "${q.c}" has no pool or generator of its own (falls back to the chapter)`);
+      if (!fresh.has(q.c)) warn(m, `concept "${q.c}" has no pool or generator of its own (may repeat a written question)`);
     });
     m.st.forEach((p, i) => {
       npool++; ncombo += CFA._.poolCombos(p).length;

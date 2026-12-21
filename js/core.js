@@ -149,7 +149,8 @@
   CFA._ = { fromQ: fromQ, fromPool: fromPool, fromGen: fromGen, poolCombos: poolCombos, numVal: numVal };
 
   /* ---------- building sets of questions ---------- */
-  function unseen(q, seen, used) { return !(seen && seen[q.id]) && !(used && used[q.id]); }
+  // Two draws with identical wording and options are the same exercise, even after shuffling.
+  function exercise(q) { return 'draw:' + JSON.stringify([q.q, q.o.slice().sort()]); }
 
   /* the chapter quiz: every written question, one new draw from each pool and generator */
   CFA.moduleQuiz = function (id, seen, R) {
@@ -160,66 +161,105 @@
     return R.shuffle(out);
   };
 
-  /* a NEW question on one concept, used to re-drill mistakes.
-     Order: fresh numbers or a new statement mix on the same concept, then unseen written/AI questions on it,
-     then anything new from the same chapter. `used` holds keys already in the current session. */
+  /* Drill only the missed concept. Prefer a fresh draw and flag a repeat if all
+     remaining examples have been seen before. The caller counts source keys in
+     used; we also remember the actual exercises there for the duration of the set. */
   CFA.fresh = function (id, c, seen, R, used) {
     var m = CFA.mods[id]; if (!m) return null;
     used = used || {};
-    var same = [], more = [], sib = [];
+    var draws = [], written = [], fallback = null;
     m.gen.forEach(function (g, i) {
-      var t = function () { return (used['g:' + m.id + ':' + i] || 0) < 2 ? fromGen(m, i, R) : null; };
-      (g.c === c ? same : sib).push(t);
+      if (g.c !== c) return;
+      draws.push(function () {
+        for (var k = 0; k < 6; k++) {
+          var q = fromGen(m, i, R);
+          if (!q || !used[exercise(q)]) return q;
+        }
+        return null;
+      });
     });
-    m.st.forEach(function (p, i) { (p.c === c ? same : sib).push(function () { return fromPool(m, i, R, seen, used); }); });
+    m.st.forEach(function (p, i) {
+      if (p.c === c) draws.push(function () { return fromPool(m, i, R, seen, used); });
+    });
     m.cq.concat(m.qs).forEach(function (q) {
-      if (!unseen(q, seen, used)) return;
-      (q.c === c ? more : sib).push(function () { return fromQ(q, R); });
+      if (q.c === c && !used[q.id]) written.push(function () { return fromQ(q, R); });
     });
-    var tiers = [R.shuffle(same), more, R.shuffle(sib)];
-    for (var i = 0; i < tiers.length; i++) for (var j = 0; j < tiers[i].length; j++) {
-      var x = tiers[i][j]();
-      if (x) { if (i === 2) x.near = 1; return x; }
+    var choices = R.shuffle(draws).concat(R.shuffle(written));
+    for (var i = 0; i < choices.length; i++) {
+      var x = choices[i]();
+      if (!x || used[exercise(x)]) continue;
+      if (seen && seen[x.key]) { fallback = x; continue; }
+      used[exercise(x)] = true;
+      return x;
     }
-    return null;
+    if (fallback) { fallback.repeat = true; used[exercise(fallback)] = true; }
+    return fallback;
   };
 
-  function pickAny(m, seen, R, used) {
+  function pickAny(m, seen, R, used, morePools) {
     var c = [];
     m.qs.concat(m.cq).forEach(function (q) { if (!used[q.id]) c.push([seen && seen[q.id] ? 1 : 3, function () { return fromQ(q, R); }]); });
-    m.st.forEach(function (p, i) { c.push([2, function () { return fromPool(m, i, R, seen, used); }]); });
+    m.st.forEach(function (p, i) {
+      var pool = 'pool:' + m.id + ':' + i;
+      if (morePools || !used[pool]) c.push([2, function () {
+        used[pool] = true;
+        return fromPool(m, i, R, seen, used);
+      }]);
+    });
     m.gen.forEach(function (g, i) { if (!used['g:' + m.id + ':' + i]) c.push([3, function () { return fromGen(m, i, R); }]); });
     while (c.length) {
       var tot = c.reduce(function (s, x) { return s + x[0]; }, 0), r = R.u() * tot, k = 0;
       for (; k < c.length - 1; k++) { r -= c[k][0]; if (r <= 0) break; }
       var x = c.splice(k, 1)[0][1]();
-      if (x) return x;
+      if (x && !used[exercise(x)]) return x;
     }
     return null;
   }
 
-  /* n mixed questions spread over topics in proportion to the exam weights */
-  CFA.mix = function (n, allow, seen, R) {
-    var ts = CFA.topics.map(function (t) { return { t: t, mods: t.mods.filter(allow), w: (t.w[0] + t.w[1]) / 2 }; }).filter(function (x) { return x.mods.length; });
-    if (!ts.length) return [];
-    var tot = ts.reduce(function (s, x) { return s + x.w; }, 0), left = n;
-    ts.forEach(function (x) { x.q = Math.floor(n * x.w / tot); x.rem = n * x.w / tot - x.q; left -= x.q; });
-    ts.slice().sort(function (a, b) { return b.rem - a.rem; }).slice(0, left).forEach(function (x) { x.q++; });
-    var out = [], used = {};
-    ts.forEach(function (x) {
-      var guard = 0, got = 0;
-      while (got < x.q && guard++ < x.q * 12 + 12) {
-        var q = pickAny(R.pick(x.mods), seen, R, used);
-        if (q) { used[q.key] = (used[q.key] || 0) + 1; out.push(q); got++; }
+  /* Rotate through chapters in a topic. Only reuse statement pools once all
+     other sources in that topic have had a chance. */
+  function drawTopic(t, seen, R, used) {
+    while (t.mods.length || t.more.length) {
+      var list = t.mods.length ? t.mods : t.more;
+      var m = list.shift(), q = pickAny(m, seen, R, used, list === t.more);
+      if (q) {
+        list.push(m);
+        used[q.key] = used[exercise(q)] = true;
+        return q;
       }
-    });
+    }
+    return null;
+  }
+
+  /* Apportion by exam weight. If a narrow selection runs out of questions,
+     redistribute its unfilled places among the remaining topics. */
+  CFA.mix = function (n, allow, seen, R) {
+    n = Math.floor(n);
+    var ts = CFA.topics.map(function (t) {
+      var mods = R.shuffle(t.mods.filter(allow));
+      return { mods: mods, more: mods.filter(function (m) { return m.st.length; }), w: (t.w[0] + t.w[1]) / 2 };
+    }).filter(function (x) { return x.mods.length; });
+    var out = [], used = {};
+    while (ts.length && out.length < n) {
+      var tot = ts.reduce(function (s, x) { return s + x.w; }, 0), count = n - out.length, left = count;
+      ts.forEach(function (x) { x.q = Math.floor(count * x.w / tot); x.rem = count * x.w / tot - x.q; left -= x.q; });
+      R.shuffle(ts).sort(function (a, b) { return b.rem - a.rem; }).slice(0, left).forEach(function (x) { x.q++; });
+      ts = ts.filter(function (x) {
+        for (var i = 0; i < x.q; i++) {
+          var q = drawTopic(x, seen, R, used);
+          if (!q) return false;
+          out.push(q);
+        }
+        return true;
+      });
+    }
     return out;
   };
 
   /* ---------- questions imported from an AI assistant ---------- */
   CFA.findMod = function (s) {
     s = String(s || '').trim().toLowerCase();
-    if (CFA.mods[s]) return s;
+    if (CFA.order.includes(s)) return s;
     for (var i = 0; i < CFA.order.length; i++) if (CFA.mods[CFA.order[i]].t.toLowerCase() === s) return CFA.order[i];
     return null;
   };
