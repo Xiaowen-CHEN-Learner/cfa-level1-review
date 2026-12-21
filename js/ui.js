@@ -285,6 +285,7 @@
       '<div class="after"><button class="btn ghost" data-act="copyprogress">Copy my progress</button><button class="btn ghost" data-act="export">Download it as a file</button><label class="btn ghost filebtn">Load a progress file<input type="file" id="impfile" accept="application/json,.json"></label></div>' +
       '<label class="lbl" for="pastein">Or paste progress copied on another device</label><textarea id="pastein" rows="3" spellcheck="false" autocomplete="off"></textarea>' +
       '<div class="after"><button class="btn ghost" data-act="pasteprogress">Load pasted progress</button><button class="btn ghost danger" data-act="reset">Erase my progress</button></div>' +
+      '<h2>Without a connection</h2><p class="meta" id="offline">Checking whether the app is saved on this device.</p>' +
       '<h2>About</h2><p class="meta">An independent study tool written for the 2027 CFA Level I curriculum (102 learning modules). Lessons and questions are original summaries and are no substitute for the official curriculum, which you should treat as the final word. Not affiliated with or endorsed by CFA Institute. CFA® and Chartered Financial Analyst® are trademarks owned by CFA Institute.</p>';
   }
 
@@ -310,6 +311,21 @@
     if (!keepScroll) window.scrollTo(0, 0);
     clearInterval(timerT);
     if (session && session.limit && !session.done && location.hash.indexOf('#/q') === 0) { tick(); timerT = setInterval(tick, 1000); }
+    offlineStatus();
+  }
+  /* Settings says whether the offline copy made by sw.js is in place, so there are no surprises on the train. */
+  function offlineStatus() {
+    if (!document.getElementById('offline')) return;
+    const say = t => { const el = document.getElementById('offline'); if (el) el.textContent = t; };
+    const no = 'This browser cannot keep a copy of the app, so it needs a connection here.';
+    try {
+      if (!('serviceWorker' in navigator) || !window.caches) return say(no);
+      Promise.all([navigator.serviceWorker.getRegistration(), caches.keys()]).then(r => {
+        say(r[0] && r[0].active && r[1].some(k => k.indexOf('cfa27-') === 0)
+          ? 'Saved on this device. The app opens and works without a connection, and your progress stays on this device either way.'
+          : 'Not saved on this device yet. That happens by itself a few seconds after the app opens with a connection; come back to this screen to check.');
+      }).catch(() => say(no));
+    } catch (e) { say(no); }
   }
   function tick() {
     const el = document.getElementById('timer'); if (!session || session.done) return clearInterval(timerT);
