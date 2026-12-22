@@ -2,10 +2,10 @@
 (function () {
   'use strict';
   const CFA = window.CFA, R = CFA.R();
-  const KEY = 'cfa27.state', SKEY = 'cfa27.session', CLEAR = 2;
+  const CLEAR = 2;
   const app = document.getElementById('app');
   // Avoid overwriting saved progress if the browser has a partial update.
-  if (!CFA || !CFA.validProgress || CFA.topics.length !== 10) {
+  if (!CFA || !CFA.validProgress || !CFA.validUsers || !CFA.detail || CFA.topics.length !== 10) {
     app.innerHTML = '<p>The study files did not finish loading. Reconnect and refresh to retry. Your progress is unchanged.</p>';
     return;
   }
@@ -17,24 +17,54 @@
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const pct = x => Math.round(x * 100) + '%';
 
-  /* ---------- saved progress (this browser only) ---------- */
-  const blank = () => ({ v: 1, exam: '2027-02-22', theme: 'auto', m: {}, c: {}, seen: {}, miss: [], custom: [], day: {}, saved: [] });
-  let S = load();
-  function load() {
-    try { const x = JSON.parse(localStorage.getItem(KEY)); if (CFA.validProgress(x)) return Object.assign(blank(), x); } catch (e) { /* first visit */ }
-    return blank();
+  /* ---------- who is studying (this browser only) ----------
+     Each username has its own study record and its own unfinished set. The first one keeps the keys the app
+     has always used, so progress saved before usernames existed carries over to it without being copied. */
+  const UKEY = 'cfa27.users', CKEY = 'cfa27.user';
+  const keyFor = (what, id) => 'cfa27.' + what + (id === '1' ? '' : '.' + id);
+  const stored = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  const progressOf = id => { const x = stored(keyFor('state', id)); return CFA.validProgress(x) ? x : null; };
+  const nameTaken = (name, list, but) => list.some(u => u !== but && CFA.sameName(u.name, name));
+  let users = (() => {
+    const kept = stored(UKEY), list = CFA.validUsers(kept) ? kept : [];
+    /* a study record whose owner is missing from the list gets a placeholder name: it is never left out of reach */
+    for (let i = 2; i <= CFA.maxUsers; i++) {
+      const id = String(i);
+      if (list.some(u => u.id === id) || !progressOf(id)) continue;
+      let name = 'User ' + id; while (nameTaken(name, list)) name += '′';
+      list.push({ id, name });
+    }
+    return list;
+  })();
+  let user = null;
+  /* false when the browser would not keep the list; the caller decides whether the change still stands for this visit */
+  function saveUsers(list) {
+    try { localStorage.setItem(UKEY, JSON.stringify(list)); return true; } catch (e) { return false; } finally { users = list; }
   }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { toast('Progress could not be saved in this browser.'); }
-  }
-  CFA.setCustom(S.custom);
+  const freeId = () => { for (let i = 1; i <= CFA.maxUsers; i++) if (!users.some(u => u.id === String(i))) return String(i); return null; };
 
-  let session = null;
-  try {
-    const old = JSON.parse(localStorage.getItem(SKEY));
-    if (CFA.validSession(old)) session = old;
-  } catch (e) { session = null; }
-  const saveSession = () => { try { session ? localStorage.setItem(SKEY, JSON.stringify(session)) : localStorage.removeItem(SKEY); } catch (e) { toast('This set could not be saved. Keep this tab open.'); } };
+  /* ---------- saved progress (this browser only, one record per username) ---------- */
+  const blank = () => ({ v: 1, exam: '2027-02-22', theme: 'auto', m: {}, c: {}, seen: {}, miss: [], custom: [], day: {}, saved: [] });
+  let S = blank(), session = null;
+  function save() {
+    if (!user) return false;
+    try { localStorage.setItem(keyFor('state', user.id), JSON.stringify(S)); return true; } catch (e) { toast('Progress could not be saved in this browser.'); }
+  }
+  const saveSession = () => {
+    if (!user) return;
+    const k = keyFor('session', user.id);
+    try { session ? localStorage.setItem(k, JSON.stringify(session)) : localStorage.removeItem(k); } catch (e) { toast('This set could not be saved. Keep this tab open.'); }
+  };
+  /* Open one username’s study record, or none: with nobody chosen the app shows only the start screen and saves nothing. */
+  function open(u) {
+    user = u || null;
+    try { user ? localStorage.setItem(CKEY, user.id) : localStorage.removeItem(CKEY); } catch (e) { /* the choice lasts for this visit only */ }
+    S = Object.assign(blank(), user && progressOf(user.id));
+    const old = user && stored(keyFor('session', user.id));
+    session = CFA.validSession(old) ? old : null;
+    CFA.setCustom(S.custom);
+  }
+  { const last = (() => { try { return localStorage.getItem(CKEY); } catch (e) { return null; } })(); open(users.find(u => u.id === last)); }
 
   const daysLeft = () => Math.round((new Date(S.exam + 'T00:00:00') - new Date(ymd(new Date()) + 'T00:00:00')) / 864e5);
   const modStat = id => S.m[id] || {};
@@ -234,7 +264,8 @@
       plan = `Aim for <b>${pace}</b> to leave the last two weeks for review.`;
     }
     const ring = Math.round(100 * completed / total);
-    return `<section class="hero">
+    return `<p class="who"><span>Studying as <b>${esc(user.name)}</b></span><button class="link" data-act="switchuser">Switch user</button></p>
+    <section class="hero">
       <div class="eyebrow"><i></i>${esc(label)}</div>
       <h1>${esc(title)}</h1>
       <div class="hero-actions"><a class="btn" href="${active ? '#/q' : next ? '#/m/' + next : '#/practice'}">${primary} ${icon('go')}</a>
@@ -489,15 +520,56 @@
     form.querySelector('button[type=submit]').textContent = `Start ${size} questions`;
   }
 
+  /* ---------- the start screen: a username keeps each person's study record apart ---------- */
+  function vStart() {
+    const field = (label, button) => `<form id="uform" novalidate><label class="lbl" for="uname">${label}</label>
+      <input type="text" id="uname" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" aria-describedby="uerr">
+      <p class="uerr" id="uerr" role="alert"></p><button class="btn" type="submit">${button}</button></form>`;
+    const fine = '<p class="meta fine">Usernames and progress stay on this device. There is no password, so anyone who uses this device can open any username.</p>';
+    if (!users.length) return `<div class="start"><section class="hero"><h1>Choose a username</h1>
+      <p>Your progress, mistakes and saved formulas are kept under it, apart from anyone else’s.</p></section>
+      <section class="panel">${progressOf('1') ? '<p class="carry">The progress already saved on this device will carry over to the username you enter.</p>' : ''}
+      ${field('Username', 'Start studying')}${fine}</section></div>`;
+    const done = u => { const x = progressOf(u.id), n = x ? CFA.order.filter(id => x.m[id] && x.m[id].n).length : 0; return n ? n + ' of ' + CFA.order.length + ' chapters done' : 'No chapters done yet'; };
+    return `<div class="start"><section class="hero"><h1>Who’s studying?</h1><p>Choose your username to carry on.</p></section>
+      <section class="panel"><ul class="userlist">${users.map(u => `<li><button data-act="useras" data-id="${u.id}"><span><b>${esc(u.name)}</b><small>${done(u)}</small></span>${icon('more')}</button></li>`).join('')}</ul>
+      ${freeId() ? '<h2>Someone new?</h2>' + field('New username', 'Add and start') : `<p class="meta">This device holds up to ${CFA.maxUsers} usernames. Remove one in its Settings to add another.</p>`}${fine}</section></div>`;
+  }
+  /* From the start screen: a username that exists opens its record, a new one gets an empty record. */
+  function startAs(raw) {
+    const name = CFA.userName(raw), say = t => { const el = document.getElementById('uerr'); if (el) el.textContent = t; };
+    if (!name) return say('Enter a username to start.');
+    let u = users.find(x => CFA.sameName(x.name, name)), carried = false, kept = true;
+    if (!u) {
+      const id = freeId();
+      if (!id) return say('This device already holds ' + CFA.maxUsers + ' usernames. Remove one in its Settings first.');
+      carried = id === '1' && !!progressOf(id);
+      u = { id, name };
+      kept = saveUsers(users.concat(u));
+    }
+    enter(u);
+    if (!kept) toast('This browser is not saving anything, so the username and your progress will last for this visit only.');
+    else if (carried) toast('Your saved progress is now under “' + name + '”.');
+  }
+  function enter(u) {
+    clearTimeout(toastT); document.getElementById('toast').classList.remove('on');   /* a message meant for the last person */
+    open(u); applyTheme();
+    Object.assign(filters, { learn: '', formulas: '', topic: '', saved: false, hide: false });
+    if (location.hash === '#/') render(); else location.hash = '#/';
+  }
+
   function vSettings() {
     const answered = Object.keys(S.day).reduce((s, k) => s + S.day[k][0], 0);
     return '<h1>Settings</h1><form id="sform"><label class="lbl" for="exam">My exam date</label><input type="date" max="9999-12-31" id="exam" value="' + esc(S.exam) + '">' +
       '<p class="meta">The <a href="https://www.cfainstitute.org/programs/cfa-program/dates-fees">February 2027 exam window</a> runs from February 22 to 28. The countdown uses the date you set here.</p>' +
       '<label class="lbl" for="theme">Appearance</label><select id="theme">' + ['auto', 'light', 'dark'].map(x => '<option value="' + x + '"' + (S.theme === x ? ' selected' : '') + '>' + { auto: 'Match my device', light: 'Light', dark: 'Dark' }[x] + '</option>').join('') + '</select></form>' +
-      '<h2>My progress</h2><p class="meta">' + plural(answered, 'question') + ' answered so far. Progress is stored in this browser only. To move it to another device, copy or download it here and load it there. Backups include saved formulas and recorded answers. They exclude the active set. Loading replaces progress on this device.</p>' +
+      '<h2>Username</h2><form id="nform"><label class="sr" for="rename">Username</label><input type="text" id="rename" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false" value="' + esc(user.name) + '">' +
+      '<div class="after"><button class="btn ghost" type="submit">Save name</button><button class="btn ghost" type="button" data-act="switchuser">Switch user</button></div></form>' +
+      '<p class="meta">Each username keeps its own progress, mistakes and saved formulas on this device. There is no password, so anyone who uses this device can open any username.</p>' +
+      '<h2>My progress</h2><p class="meta">' + plural(answered, 'question') + ' answered so far. Progress is stored in this browser only, under this username. To move it to another device, copy or download it here and load it there. Backups include saved formulas and recorded answers. They exclude the active set. Loading replaces this username’s progress on this device.</p>' +
       '<div class="after"><button class="btn ghost" data-act="copyprogress">Copy my progress</button><button class="btn ghost" data-act="export">Download it as a file</button><label class="btn ghost filebtn">Load a progress file<input type="file" id="impfile" accept="application/json,.json"></label></div>' +
       '<label class="lbl" for="pastein">Or paste progress copied on another device</label><textarea id="pastein" rows="3" spellcheck="false" autocomplete="off"></textarea>' +
-      '<div class="after"><button class="btn ghost" data-act="pasteprogress">Load pasted progress</button><button class="btn ghost danger" data-act="reset">Erase my progress</button></div>' +
+      '<div class="after"><button class="btn ghost" data-act="pasteprogress">Load pasted progress</button><button class="btn ghost danger" data-act="reset">Erase my progress</button><button class="btn ghost danger" data-act="removeuser">Remove this username</button></div>' +
       '<h2>Without a connection</h2><p class="meta" id="offline">Checking whether the app is saved on this device.</p>' +
       '<h2>About</h2><p class="meta">An independent study tool written for the 2027 CFA Level I curriculum (102 learning modules). Lessons and questions are original summaries and are no substitute for the official curriculum, which you should treat as the final word. Not affiliated with or endorsed by CFA Institute. CFA® and Chartered Financial Analyst® are trademarks owned by CFA Institute.</p>';
   }
@@ -518,9 +590,10 @@
   }
   function render(keepScroll) {
     expire();
-    const r = route();
+    const r = user ? route() : ['', vStart()];
     app.classList.toggle('dashboard', r[0] === 'today');
     app.innerHTML = r[1];
+    document.body.classList.toggle('nouser', !user);
     document.querySelectorAll('.tabs a').forEach(x => { x.dataset.tab === r[0] ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'); });
     const d = daysLeft(); document.getElementById('days').textContent = d > 0 ? plural(d, 'day') + ' left' : d === 0 ? 'Exam day' : 'Set exam date';
     document.body.classList.toggle('inquiz', location.hash === '#/q' && session && !session.done);
@@ -601,11 +674,19 @@
     t.remove();
     toast(ok ? msg : 'Copy failed. Check your clipboard permissions.');
   }
+  function rename(raw) {
+    const name = CFA.userName(raw);
+    if (!name) return toast('Enter a username.');
+    if (name === user.name) return toast('That is already the username.');
+    if (nameTaken(name, users, user)) return toast('“' + name + '” is already a username on this device.');
+    const renamed = { id: user.id, name }, was = user, kept = saveUsers(users.map(u => u === was ? renamed : u));
+    user = renamed; render(true); toast(kept ? 'Username saved.' : 'This browser is not saving anything, so the new username will last for this visit only.');
+  }
   function loadProgress(text) {
     let x;
     try { x = JSON.parse(text); } catch { /* invalid file */ }
     if (!CFA.validProgress(x)) return toast('Invalid progress file. Your progress is unchanged.');
-    if (!confirm('Replace this device’s study progress, saved formulas and current set with the imported progress?')) return;
+    if (!confirm('Replace ' + user.name + '’s study progress, saved formulas and current set on this device with the imported progress?')) return;
     const previous = S;
     S = Object.assign(blank(),x);
     if (!save()) { S = previous; return; }
@@ -651,6 +732,18 @@
       toast(i < 0 ? 'Saved to Formulas.' : 'Bookmark removed.');
     },
     leave: () => { location.hash = '#/'; },
+    useras: el => { const u = users.find(x => x.id === el.dataset.id); if (u) enter(u); },
+    switchuser: () => enter(null),
+    removeuser: el => {
+      if (!el.dataset.armed) {
+        el.dataset.armed = '1'; el.textContent = 'Tap again to remove ' + user.name + ' and their progress';
+        return void setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = 'Remove this username'; } }, 4000);
+      }
+      const gone = user, before = users;
+      if (!saveUsers(users.filter(u => u !== gone))) { users = before; return toast('This browser could not save the change, so nothing was removed.'); }
+      try { localStorage.removeItem(keyFor('state', gone.id)); localStorage.removeItem(keyFor('session', gone.id)); } catch (e) { /* nothing left to remove */ }
+      enter(null); toast('Removed ' + gone.name + ' and their progress from this device.');
+    },
     copyprompt: () => copy(aiPrompt(), 'Copied. Paste it into your assistant.'),
     copyprogress: () => copy(JSON.stringify(S), 'Copied. Paste it into this app on your other device.'),
     pasteprogress: () => loadProgress(document.getElementById('pastein').value),
@@ -664,11 +757,12 @@
     export: () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' }));
-      a.download = 'cfa-review-progress-' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); a.remove();
+      const who = user.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+      a.download = 'cfa-review-progress-' + (who ? who + '-' : '') + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); a.remove();
     },
     reset: el => {
       if (!el.dataset.armed) {
-        el.dataset.armed = '1'; el.textContent = 'Tap again to erase everything';
+        el.dataset.armed = '1'; el.textContent = 'Tap again to erase ' + user.name + '’s progress';
         return void setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = 'Erase my progress'; } }, 4000);
       }
       S = blank(); session = null; save(); saveSession(); CFA.setCustom([]); applyTheme(); render(); toast('Progress erased.');
@@ -683,6 +777,8 @@
   });
   app.addEventListener('submit', e => {
     e.preventDefault();
+    if (e.target.id === 'uform') return startAs(document.getElementById('uname').value);
+    if (e.target.id === 'nform') return rename(document.getElementById('rename').value);
     if (e.target.id !== 'pform') return;
     const f = new FormData(e.target);
     startMix(Number(f.get('n')), f.get('scope'), f.get('mode') === 'exam');
@@ -718,7 +814,7 @@
     else if (k === 'd') pick(0, true);
     else if (k === 'enter' && session.picks[session.i] != null && !['BUTTON','A','SUMMARY'].includes(document.activeElement.tagName)) next();
   });
-  function applyTheme() { S.theme === 'auto' ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('cfa27.theme', S.theme); } catch (e) { /* ignore */ } }
+  function applyTheme() { if (!user) return; S.theme === 'auto' ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('cfa27.theme', S.theme); } catch (e) { /* ignore */ } }
 
   window.addEventListener('hashchange', () => render());
   document.addEventListener('visibilitychange', () => {

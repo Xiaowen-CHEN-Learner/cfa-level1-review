@@ -26,7 +26,7 @@ const noop = () => {}, listen = (name, fn) => { handlers[name] = fn; };
 const node = { classList: { toggle: noop, add: noop, remove: noop }, focus: noop, setAttribute: noop, removeAttribute: noop };
 const app = { ...node, addEventListener: listen, querySelector: s => s.includes('.quiz') ? node : null };
 const pform = { id: 'pform', scope: 'all', mode: 'exam', n: 10, querySelector: () => node };
-const elements = { app, pform, scopehint: {}, practicehint: {}, timer: {}, pastein: {}, toast: node, days: {} };
+const elements = { app, pform, scopehint: {}, practicehint: {}, timer: {}, pastein: {}, toast: node, days: {}, uname: {}, uerr: {}, rename: {} };
 const document = {
   body: node, documentElement: node, addEventListener: listen, querySelectorAll: () => [],
   getElementById: id => id === 'pform' && !app.innerHTML.includes('id="pform"') ? null : elements[id]
@@ -45,9 +45,32 @@ function action(act, data = {}) {
   if (hash !== location.hash) handlers.hashchange();
 }
 const answer = correct => action('pick', { i: (set().qs[set().i].a + (correct ? 0 : 1)) % 3 });
+function submit(id) {
+  const hash = location.hash;
+  handlers.submit({ target: { id }, preventDefault: noop });
+  if (hash !== location.hash) handlers.hashchange();
+}
+const people = () => JSON.parse(storage.get('cfa27.users') || 'null');
+const typeName = name => { elements.uname.value = name; submit('uform'); };
 const startTimed = () => { go('#/practice'); action(); };
 
+// A username comes first. Until one is entered nothing else opens and nothing is saved.
 reload();
+assert.match(app.innerHTML, /Choose a username/);
+assert.doesNotMatch(app.innerHTML, /carry over/);
+go('#/mistakes');
+assert.match(app.innerHTML, /Choose a username/);
+typeName('   ');
+assert.equal(elements.uerr.textContent, 'Enter a username to start.');
+assert.equal(storage.size, 0);
+typeName('  Xavier ');
+assert.deepEqual(people(), [{ id: '1', name: 'Xavier' }]);
+assert.equal(storage.get('cfa27.user'), '1');
+assert.equal(location.hash, '#/');
+assert.match(app.innerHTML, /Studying as <b>Xavier<\/b>/);
+reload();
+assert.match(app.innerHTML, /Studying as <b>Xavier<\/b>/, 'The username is remembered on this device');
+
 startTimed();
 assert.equal(elements.timer.textContent, '15:00');
 action('flag'); action('next'); answer(false); action('review');
@@ -169,4 +192,87 @@ assert.match(app.innerHTML, /1 correct · 0 incorrect · 1 “I don’t know” 
 assert.equal(reveals(), 10);
 assert.equal(state().miss.length, earlier + 4);
 assert.equal(state().miss[0].idk, 1);
-console.log('Study flow checks passed for timed review, retries, expiry, saved progress, imports, light sets, “I don’t know” and detailed explanations.');
+
+// A second username starts with an empty record and leaves the first one's record and unfinished set alone.
+go('#/m/qm2'); action('quiz', { id: 'qm2' }); answer(false);
+const mine = storage.get('cfa27.state'), myset = storage.get('cfa27.session');
+assert.ok(mine && myset && !set().done);
+go('#/'); action('switchuser');
+assert.equal(storage.get('cfa27.user'), undefined);
+assert.match(app.innerHTML, /Who’s studying\?/);
+assert.match(app.innerHTML, /data-act="useras" data-id="1"><span><b>Xavier<\/b>/);
+go('#/practice');
+assert.match(app.innerHTML, /Who’s studying\?/, 'Nothing opens until someone is chosen');
+typeName('Mia');
+assert.deepEqual(people(), [{ id: '1', name: 'Xavier' }, { id: '2', name: 'Mia' }]);
+assert.equal(storage.get('cfa27.user'), '2');
+assert.match(app.innerHTML, /Studying as <b>Mia<\/b>/);
+assert.match(app.innerHTML, /<strong>0 of 102<\/strong>/);
+assert.ok(!storage.has('cfa27.state.2'), 'A new username saves nothing until there is something to save');
+go('#/mistakes');
+assert.match(app.innerHTML, /Nothing here yet/);
+go('#/m/et1'); action('quiz', { id: 'et1' }); action('idk');
+const hers = read('state.2', CFA.validProgress);
+assert.equal(hers.miss.length, 1);
+assert.equal(hers.miss[0].mod, 'et1');
+assert.equal(read('session.2', CFA.validSession).mod, 'et1');
+assert.equal(storage.get('cfa27.state'), mine);
+assert.equal(storage.get('cfa27.session'), myset);
+// Typing a username that exists, in any capitals, opens its record. It never adds a second one.
+action('switchuser');
+typeName('xavier');
+assert.equal(people().length, 2);
+assert.equal(storage.get('cfa27.user'), '1');
+assert.deepEqual(state(), JSON.parse(mine));
+assert.deepEqual(set(), JSON.parse(myset));
+assert.match(app.innerHTML, /Resume set/);
+// Renaming keeps the record. A name someone else uses is refused.
+go('#/settings');
+elements.rename.value = ' MIA '; submit('nform');
+assert.equal(people()[0].name, 'Xavier');
+elements.rename.value = ''; submit('nform');
+assert.equal(people()[0].name, 'Xavier');
+elements.rename.value = 'Xavier Chen'; submit('nform');
+assert.deepEqual(people(), [{ id: '1', name: 'Xavier Chen' }, { id: '2', name: 'Mia' }]);
+assert.equal(storage.get('cfa27.state'), mine);
+go('#/');
+assert.match(app.innerHTML, /Studying as <b>Xavier Chen<\/b>/);
+// Removing a username takes two taps and deletes only that username's record.
+action('switchuser'); action('useras', { id: '2' });
+assert.match(app.innerHTML, /Studying as <b>Mia<\/b>/);
+go('#/settings'); action('removeuser');
+assert.equal(people().length, 2, 'The first tap only arms the button');
+action('removeuser', { armed: '1' });
+assert.deepEqual(people(), [{ id: '1', name: 'Xavier Chen' }]);
+assert.ok(!storage.has('cfa27.state.2') && !storage.has('cfa27.session.2') && !storage.has('cfa27.user'));
+assert.equal(storage.get('cfa27.state'), mine);
+assert.equal(storage.get('cfa27.session'), myset);
+assert.match(app.innerHTML, /Who’s studying\?/);
+// A study record whose owner is missing from the list is given a name, not left out of reach.
+storage.set('cfa27.state.3', JSON.stringify(hers));
+reload();
+assert.deepEqual(people(), [{ id: '1', name: 'Xavier Chen' }], 'Looking does not rewrite the list');
+assert.match(app.innerHTML, /data-id="3"><span><b>User 3<\/b>/);
+action('useras', { id: '3' });
+assert.match(app.innerHTML, /Studying as <b>User 3<\/b>/);
+go('#/mistakes');
+assert.ok(app.innerHTML.includes('<span class="wname">' + hers.miss[0].c + '</span>'), 'The recovered record opens under its new name');
+go('#/settings'); elements.rename.value = 'Noor'; submit('nform');
+assert.deepEqual(people(), [{ id: '1', name: 'Xavier Chen' }, { id: '3', name: 'Noor' }]);
+// Progress saved before usernames existed goes to the first username entered on that device.
+storage.clear(); storage.set('cfa27.state', mine); storage.set('cfa27.session', myset);
+reload();
+assert.match(app.innerHTML, /Choose a username/);
+assert.match(app.innerHTML, /carry over/);
+assert.equal(storage.get('cfa27.state'), mine, 'Nothing is touched before a username is entered');
+typeName('Li');
+assert.deepEqual(people(), [{ id: '1', name: 'Li' }]);
+assert.deepEqual(state(), JSON.parse(mine));
+assert.deepEqual(set(), JSON.parse(myset));
+assert.match(app.innerHTML, /Studying as <b>Li<\/b>/);
+// A list that cannot be trusted is ignored, so the first username entered still takes the old progress.
+storage.set('cfa27.users', '[{"id":"1","name":"A"},{"id":"1","name":"B"}]'); storage.delete('cfa27.user');
+reload();
+assert.match(app.innerHTML, /Choose a username/);
+assert.equal(storage.get('cfa27.state'), mine);
+console.log('Study flow checks passed for usernames, timed review, retries, expiry, saved progress, imports, light sets, “I don’t know” and detailed explanations.');

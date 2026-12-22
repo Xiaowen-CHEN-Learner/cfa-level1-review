@@ -42,6 +42,17 @@
     listOf(x.miss, q => question(q) && count(q.t) && choice(q.p) && q.p !== q.a && (q.idk === undefined || q.idk === 1)) &&
     listOf(x.custom, custom) && (x.saved === undefined || listOf(x.saved, text));
 
+  /* People who share this browser each study under a username. The list is kept apart from the study records:
+     [{ id, name }], with ids '1' to '12' and names that differ by more than their capitals. */
+  const NAME = 24, USERS = 12;
+  CFA.maxUsers = USERS;
+  CFA.userName = s => Array.from(String(s == null ? '' : s).replace(/\s+/g, ' ').trim()).slice(0, NAME).join('').trim();
+  CFA.sameName = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+  CFA.validUsers = x => listOf(x, u => record(u) && typeof u.id === 'string' && /^([1-9]|1[0-2])$/.test(u.id) &&
+      text(u.name) && u.name === CFA.userName(u.name)) && x.length <= USERS &&
+    new Set(x.map(u => u.id)).size === x.length &&
+    new Set(x.map(u => u.name.toLocaleLowerCase())).size === x.length;
+
   CFA.validSession = s => {
     if (!record(s) || !['module', 'mix', 'drill'].includes(s.kind) || !text(s.title) ||
         typeof s.exam !== 'boolean' || typeof s.done !== 'boolean' || !count(s.t0) ||

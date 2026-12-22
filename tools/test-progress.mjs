@@ -71,4 +71,24 @@ for (const invalid of [
   { ...timed, picks: [null, 3] }, { ...legacy, qs: [] }, { ...legacy, qs: [{ ...q, o: ['A'] }] },
   { ...drill, fb: [{ ok: true, cleared: 7 }] }
 ]) assert.equal(CFA.validSession(roundTrip(invalid)), false);
-console.log('Progress and session checks passed for all ' + CFA.order.length + ' chapters.');
+
+// Usernames: tidy what is typed, and accept only a list that cannot mix two people up.
+assert.equal(CFA.userName('  Xavier   Chen \n'), 'Xavier Chen');
+assert.equal(CFA.userName('   '), '');
+assert.equal(CFA.userName(null), '');
+assert.equal(CFA.userName('陈晓文'), '陈晓文');
+assert.equal(Array.from(CFA.userName('😀'.repeat(40))).length, 24);
+assert.equal(CFA.userName('a'.repeat(23) + ' b'), 'a'.repeat(23));
+assert.ok(CFA.sameName('Mia', 'MIA') && !CFA.sameName('Mia', 'Mía'));
+const people = [{ id: '1', name: 'Xavier' }, { id: '2', name: 'Mia' }];
+assert.ok(CFA.validUsers(roundTrip(people)));
+assert.ok(CFA.validUsers([]));
+assert.ok(CFA.validUsers(Array.from({ length: CFA.maxUsers }, (_, i) => ({ id: String(i + 1), name: 'User ' + i }))));
+for (const invalid of [
+  null, {}, 'Xavier', [null], [{ id: 1, name: 'Xavier' }], [{ id: '0', name: 'Xavier' }], [{ id: '13', name: 'Xavier' }],
+  [{ id: '01', name: 'Xavier' }], [{ id: '1' }], [{ id: '1', name: '' }], [{ id: '1', name: ' Xavier' }],
+  [{ id: '1', name: 'x'.repeat(25) }], [{ id: '1', name: 'Xavier' }, { id: '1', name: 'Mia' }],
+  [{ id: '1', name: 'Mia' }, { id: '2', name: 'mia' }], [['1', 'Xavier']],
+  Array.from({ length: CFA.maxUsers + 1 }, (_, i) => ({ id: String(i % 12 + 1), name: 'User ' + i }))
+]) assert.equal(CFA.validUsers(invalid), false);
+console.log('Progress, session and username checks passed for all ' + CFA.order.length + ' chapters.');

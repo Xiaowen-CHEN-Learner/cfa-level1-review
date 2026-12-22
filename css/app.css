@@ -97,7 +97,7 @@ p { margin: 0 0 14px; }
 .btn[disabled] { opacity: .32; cursor: default; }
 .link { font: inherit; color: inherit; background: none; border: 0; padding: 8px 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .lbl { display: block; font-size: 14px; font-weight: 500; margin: 18px 0 6px; }
-input[type=date], select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; font: 400 16px/1.4 var(--sans); color: var(--ink); background: var(--sheet); border: 1px solid var(--graphite); border-radius: 8px; }
+input[type=date], input[type=text], select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; font: 400 16px/1.4 var(--sans); color: var(--ink); background: var(--sheet); border: 1px solid var(--graphite); border-radius: 8px; }
 /* 16px keeps iOS Safari from zooming the page when a field is focused */
 textarea { font: 400 16px/1.4 var(--mono); margin-bottom: 10px; }
 .fine { margin-top: 28px; font-size: 13px; }
@@ -432,6 +432,38 @@ details.detail, .review details.detail { margin: 16px 0 0; border: 0; }
 .dbody .steps li:last-child { margin-bottom: 0; }
 .dmore { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 10px; font-weight: 500; font-size: 14.5px; color: var(--accent); text-decoration: none; }
 .dmore .ico { width: 16px; height: 16px; }
+
+/* ----- usernames: the start screen, and the line on Today that says whose record is open ----- */
+.nouser .tabs, .nouser .settings-link { display: none; }
+.start { max-width: 30rem; margin: clamp(0px, 5vh, 48px) auto 0; }
+.start .hero { padding: 28px 28px 24px; border-radius: 16px 16px 0 0; }
+.start .hero h1 { max-width: none; font-size: clamp(26px, 6vw, 32px); margin: 0 0 8px; }
+.start .hero p { max-width: 21rem; margin: 0; font-size: 15px; line-height: 1.5; color: #d9e8ec; }
+.start .panel { padding: 22px 28px 20px; border-top: 0; border-radius: 0 0 16px 16px; }
+.start .carry { margin: 0 0 16px; padding: 10px 12px; font-size: 14.5px; background: var(--tint); border-radius: 8px; }
+.start form .lbl { margin-top: 0; }
+.start form .btn { width: 100%; margin-top: 14px; }
+.start h2 { font-size: 18px; margin: 24px 0 10px; }
+.start .fine { margin: 18px 0 0; }
+.uerr { margin: 6px 0 0; font-size: 14px; color: var(--red); }
+.uerr:empty { display: none; }
+.userlist { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.userlist button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; font: 400 16px/1.35 var(--sans); color: var(--ink); text-align: left; background: var(--sheet); border: 1px solid var(--graphite); border-radius: 8px; cursor: pointer; transition: background-color .12s, border-color .12s; }
+.userlist button:hover { background: var(--tint); border-color: var(--accent); }
+.userlist span { flex: 1; min-width: 0; }
+.userlist b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.userlist small { display: block; font-size: 13px; color: var(--graphite); }
+.userlist .ico { width: 18px; height: 18px; color: var(--graphite); }
+.who { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -8px 0 10px; font-size: 13.5px; color: var(--graphite); }
+.who b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.who .link { flex: none; padding: 6px 0; font-weight: 500; color: var(--accent); text-decoration: none; }
+.who .link:hover { text-decoration: underline; text-underline-offset: 4px; }
+#nform input { max-width: 22rem; }
+@media (max-width: 40rem) {
+  .start .hero { padding: 22px 20px 20px; }
+  .start .panel { padding: 18px 20px; }
+  .who { margin-top: -2px; }
+}
 
 @media (min-width: 48rem) {
 

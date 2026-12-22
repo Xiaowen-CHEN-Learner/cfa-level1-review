@@ -1,10 +1,10 @@
 /* Offline support. Network first, so a fresh copy is used whenever there is a connection;
    the cached copy is the fallback on the train. Bump the version here and in index.html with every release,
    so the page, the code and the content files always come from the same one. */
-const CACHE = 'cfa27-v4';
-const CORE = ['./', 'index.html', 'css/app.css?v=4', 'js/core.js?v=4', 'js/progress.js?v=4', 'js/ui.js?v=4', 'assets/skyline.svg', 'assets/apple-touch-icon.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest', 'assets/favicon.svg',
-  'data/01-quant.js?v=4', 'data/02-economics.js?v=4', 'data/03-corporate-finance.js?v=4', 'data/04-fsa.js?v=4', 'data/05-equities.js?v=4',
-  'data/06-fixed-income.js?v=4', 'data/07-derivatives.js?v=4', 'data/08-alternatives.js?v=4', 'data/09-portfolio.js?v=4', 'data/10-ethics.js?v=4',
+const CACHE = 'cfa27-v5';
+const CORE = ['./', 'index.html', 'css/app.css?v=5', 'js/core.js?v=5', 'js/progress.js?v=5', 'js/ui.js?v=5', 'assets/skyline.svg', 'assets/apple-touch-icon.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest', 'assets/favicon.svg',
+  'data/01-quant.js?v=5', 'data/02-economics.js?v=5', 'data/03-corporate-finance.js?v=5', 'data/04-fsa.js?v=5', 'data/05-equities.js?v=5',
+  'data/06-fixed-income.js?v=5', 'data/07-derivatives.js?v=5', 'data/08-alternatives.js?v=5', 'data/09-portfolio.js?v=5', 'data/10-ethics.js?v=5',
   'assets/fonts/ibm-plex-sans-latin-400-normal.woff2', 'assets/fonts/ibm-plex-sans-latin-500-normal.woff2', 'assets/fonts/ibm-plex-sans-latin-600-normal.woff2',
   'assets/fonts/ibm-plex-sans-greek-400-normal.woff2', 'assets/fonts/ibm-plex-sans-greek-600-normal.woff2', 'assets/fonts/ibm-plex-serif-latin-400-normal.woff2', 'assets/fonts/ibm-plex-serif-latin-600-normal.woff2',
   'assets/fonts/ibm-plex-mono-latin-400-normal.woff2'];
