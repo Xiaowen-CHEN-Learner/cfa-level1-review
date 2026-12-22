@@ -118,8 +118,19 @@ assert.match(app.innerHTML, /Resume light exercise/);
 go('#/q');
 // “I don't know” shows the answer and files the question without a guess.
 const earlier = state().miss.length, unknown = set().qs[0];
+const reveals = () => (app.innerHTML.match(/Reveal detailed explanation/g) || []).length;
+assert.equal(reveals(), 0, 'Nothing is revealed before the question is answered');
 action('idk');
 assert.match(app.innerHTML, /The answer is [ABC]\./);
+// The detailed explanation is offered once the answer is shown, and stays closed until asked for.
+assert.equal(reveals(), 1);
+assert.match(app.innerHTML, /<details class="detail"><summary>/);
+assert.match(app.innerHTML, /<h3>The concept: /);
+assert.match(app.innerHTML, new RegExp('href="#/m/' + unknown.mod + '">Open the full lesson'));
+// Opening it from the keyboard must not move on to the next question.
+document.activeElement = { tagName: 'SUMMARY' };
+handlers.keydown({ key: 'Enter' });
+assert.equal(set().i, 0);
 assert.doesNotMatch(app.innerHTML, /Not quite/);
 assert.equal(state().miss.length, earlier + 1);
 assert.equal(state().miss[0].idk, 1);
@@ -136,14 +147,18 @@ for (let i = 3; i < 10; i++) { action('next'); answer(true); }
 action('next');
 assert.match(app.innerHTML, /7 correct · 1 incorrect · 2 “I don’t know”/);
 assert.match(app.innerHTML, /Another light exercise/);
+assert.equal(reveals(), 10, 'Every reviewed question has a detailed explanation');
+assert.doesNotMatch(app.innerHTML, /Open the full lesson/);
 assert.equal(state().miss.filter(x => x.idk).length, 2);
 go('#/mistakes');
 assert.match(app.innerHTML, /You answered “I don’t know”\./);
+assert.ok(reveals() >= 2, 'Mistakes in the notebook have a detailed explanation');
 
 // In a timed set the mark can be replaced by an answer. Only marks left at submission are filed.
 startTimed();
 action('idk'); action('next'); action('idk');
 assert.deepEqual(set().idk, [true, true]);
+assert.equal(reveals(), 0, 'A timed set explains nothing until it is submitted');
 assert.equal(state().miss.length, earlier + 3, 'Nothing is filed before a timed set is submitted');
 action('prev'); answer(true);
 assert.deepEqual(set().idk, [false, true]);
@@ -151,6 +166,7 @@ action('review');
 assert.match(app.innerHTML, /1 answered · 8 unanswered · 0 flagged · 1 “I don’t know”/);
 action('submitset');
 assert.match(app.innerHTML, /1 correct · 0 incorrect · 1 “I don’t know” · 8 unanswered/);
+assert.equal(reveals(), 10);
 assert.equal(state().miss.length, earlier + 4);
 assert.equal(state().miss[0].idk, 1);
-console.log('Study flow checks passed for timed review, retries, expiry, saved progress, imports, light sets and “I don’t know”.');
+console.log('Study flow checks passed for timed review, retries, expiry, saved progress, imports, light sets, “I don’t know” and detailed explanations.');

@@ -12,6 +12,7 @@ A study app for the **February 2027 CFA Level I exam**, built on the 2027 curric
 - **Mistakes** records incorrect answers and “I don’t know” answers by concept. Two consecutive correct answers on that same concept clear a weak spot. A drill can use another draw from a calculation generator, a different statement combination or a matching written question.
 - **Practice** starts with the **light exercise**: 10 concept questions with the explanation after each one, no calculations and no timer. It draws from the chapters you have opened once there are five of them, and from all chapters before that. Below it, mixed practice offers sets of 10, 30 or 90 questions across all chapters, opened chapters, either exam session or one topic. It uses midpoint topic weights and shows the available question count before you begin. A timed set gives you 90 seconds per question on a shared clock. The clock keeps running when you leave. Flag questions and revisit blanks before submitting. Unanswered questions lower the set score and can be retried separately. Only attempted questions affect topic accuracy and the mistake notebook.
 - **I don’t know** is a fourth choice under every question. In a study set it shows the answer and explanation straight away and files the question in the mistake notebook. In a timed set it marks the question, which is filed when you submit unless you replace the mark with an answer. Either way it counts as a miss for that concept.
+- **Reveal detailed explanation** appears under every question once its answer is shown: after you answer in a study set, and in the review after a timed set and in the mistake notebook. It opens a fuller walk-through: why each of the other choices is wrong, then the part of the chapter’s lesson the question draws on (the key ideas, formulas and exam traps that match it, and the lesson’s worked example when a calculation resembles it), with a link to the full lesson.
 
 Progress is stored in this browser. In Settings, copy or download progress to transfer your study record and bookmarks. An in-progress set stays on the original device. Restoring a backup replaces the destination record after validation and confirmation. An “I don’t know” answer is saved with `idk: 1` and a wrong choice in `p` as a stand-in, so backups stay readable by earlier versions of the app. The app works offline once Settings confirms the files have been saved.
 
@@ -32,19 +33,20 @@ See the [CFA Institute Level I exam guide](https://www.cfainstitute.org/programs
 | Portfolio Construction | 8–12% | 6 |
 | Ethical and Professional Standards | 10–15% | 10 |
 
-226 written questions, 102 statement pools that produce about 2,100 different concept questions, and 153 calculation generators that produce new numbers every time.
+226 written questions, each with a reason for both of its wrong answers, 102 statement pools that produce about 2,100 different concept questions, and 153 calculation generators that produce new numbers every time.
 
 ## Adding questions
 
 Content lives in `data/`, one file per topic. Each module can have:
 
 ```js
-qs:  [['Concept', 'Question', 'Correct answer', 'Wrong answer', 'Wrong answer', 'Explanation']],
+qs:  [['Concept', 'Question', 'Correct answer', 'Wrong answer', 'Wrong answer', 'Explanation',
+       ['Why the first wrong answer is wrong', 'Why the second is']]],
 st:  [['Concept', ['True statement', ...], [['False statement', 'Why it is false'], ...]]],
 gen: [['Concept', (R, F, M) => ({ q: 'Question', a: 'answer', w: ['wrong', 'wrong'], e: ['step', 'step'] })]]
 ```
 
-The correct answer is always written first; the app orders the options. Run `node tools/validate.mjs` after any change. It checks every question and runs every generator 300 times. Add `--sample qm` to print one question from each generator in a topic.
+The correct answer is always written first; the app orders the options. The two reasons at the end of a written question feed its detailed explanation. The rest of that explanation is chosen from the chapter’s own lesson by the words it shares with the question, so a new question needs nothing more. Run `node tools/validate.mjs` after any change. It checks every question and its reasons, runs every generator 300 times and builds a detailed explanation for every kind of question. Add `--sample qm` to print one question from each generator in a topic.
 
 To check question selection, progress compatibility, timed review and grading, run the dependency-free tests.
 

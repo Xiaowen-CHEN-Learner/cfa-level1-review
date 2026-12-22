@@ -82,14 +82,49 @@ const lightIndex = CFA.mix(90, m => m === index, {}, CFA.R(45), { light: true })
 assert.ok(lightIndex.length && lightIndex.every(q => q.key !== sums[0].id));
 assert.ok(mix(90, m => m === index).some(q => q.key === sums[0].id));
 
+// The detailed explanation says why each wrong choice of a written question is wrong, whatever order
+// the choices were drawn in, and quotes only the question's own chapter.
+for (const m of Object.values(CFA.mods)) {
+  for (const src of m.qs) {
+    assert.equal(src.no?.length, 2, src.id);
+    for (const seed of [1, 2, 3]) {
+      const q = CFA._.fromQ(src, CFA.R(seed)), d = CFA.detail(q);
+      assert.equal(d.mod, m.id);
+      assert.deepEqual(d.others.map(x => x.i), [0, 1, 2].filter(i => i !== q.a));
+      for (const x of d.others) {
+        assert.equal(x.t, q.o[x.i]);
+        assert.equal(x.why, src.no[src.w.indexOf(x.t)]);
+      }
+    }
+  }
+  for (const q of CFA.moduleQuiz(m.id, {}, CFA.R(9))) {
+    const d = CFA.detail(q);
+    assert.equal(d.gist, m.gist);
+    assert.ok(d.ideas.length + d.formulas.length + d.traps.length + (d.example ? 1 : 0) > 0, m.id + ' ' + q.c);
+    assert.ok(d.ideas.length <= 3 && d.formulas.length <= 3 && d.traps.length <= 2);
+    assert.ok(d.ideas.every(x => m.pts.includes(x)) && d.formulas.every(x => m.f.includes(x)) && d.traps.every(x => m.trap.includes(x)));
+    if (q.src !== 'q') assert.deepEqual(d.others, []);
+    if (d.example) { assert.equal(q.src, 'gen'); assert.equal(d.example, m.ex); }
+    // a mistake kept in the notebook is a plain copy of the question and gets the same explanation
+    assert.deepEqual(CFA.detail(JSON.parse(JSON.stringify(q))), d);
+  }
+}
+// A question whose chapter is unknown has no detailed explanation, and an imported one has no reasons.
+assert.equal(CFA.detail({ mod: 'zz9', c: 'x', q: 'x', o: ['a', 'b', 'c'], a: 0, e: '' }), null);
+assert.equal(CFA.detail(null), null);
+
 // A written-only concept can be retried without awarding credit for a different concept.
 const item = { mod: first.id, c: 'Extra', q: 'Which one?', a: 'A', w: ['B', 'C'], e: 'A' };
 CFA.setCustom([{ ...item, id: 'one' }, { ...item, id: 'two', q: 'Another one?' }]);
 const retries = drill(first.id, item.c, { 'ai.one': true });
 assert.deepEqual(retries.map(q => q.key), ['ai.two', 'ai.one']);
 assert.equal(retries[1].repeat, true);
+const imported = CFA.detail(retries[0]);
+assert.equal(imported.mod, first.id);
+assert.deepEqual(imported.others, []);
+assert.ok(imported.ideas.length > 0);
 
 // A generator with no variety should stop after its first draw.
 first.gen.push({ c: 'Constant', f: () => item });
 assert.equal(drill(first.id, 'Constant').length, 1);
-console.log('Practice engine checks passed for ' + concepts + ' concepts, weighted sets, light sets, narrow scopes and retries.');
+console.log('Practice engine checks passed for ' + concepts + ' concepts, weighted sets, light sets, narrow scopes, retries and detailed explanations.');

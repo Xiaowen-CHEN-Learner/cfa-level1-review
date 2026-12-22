@@ -66,13 +66,14 @@
        f     [[name, formula], ...]
        ex    [prompt, step, step, ...]         worked example
        trap  [exam trap, ...]
-       qs    [[concept, stem, correct, wrong, wrong, explanation], ...]
+       qs    [[concept, stem, correct, wrong, wrong, explanation, [why the first wrong answer is wrong, why the second is]], ...]
+             (the seventh item is optional; it feeds the detailed explanation)
        st    [[concept, [true statement, ...], [[false statement, why it is false], ...]], ...]
        gen   [[concept, function (R, F, M) -> { q, a, w:[...], e }], ...]            */
   CFA.add = function (t) {
     t.mods.forEach(function (m, i) {
       m.id = t.id + (i + 1); m.n = i + 1; m.topic = t;
-      m.qs = (m.qs || []).map(function (a, j) { return { id: m.id + '.' + (j + 1), mod: m.id, c: a[0], q: a[1], a: a[2], w: [a[3], a[4]], e: a[5], src: 'q' }; });
+      m.qs = (m.qs || []).map(function (a, j) { return { id: m.id + '.' + (j + 1), mod: m.id, c: a[0], q: a[1], a: a[2], w: [a[3], a[4]], e: a[5], no: a[6] || null, src: 'q' }; });
       m.st = (m.st || []).map(function (a) { return { c: a[0], T: a[1], F: a[2] }; });
       m.gen = (m.gen || []).map(function (a) { return { c: a[0], f: a[1] }; });
       m.cq = [];
@@ -260,6 +261,79 @@
         return true;
       });
     }
+    return out;
+  };
+
+  /* ---------- the detailed explanation ----------
+     Everything here comes from the content files. For one question (a live one, or a copy kept in the
+     mistake notebook) it returns why each wrong choice is wrong, where the question gives a reason, and
+     the parts of the chapter's lesson that bear on it, most relevant first. */
+  var STOP = {};
+  ('about above accurate after against also among because been before being below best between both cannot closest could ' +
+   'described describes does each either following from have having into least less like likely many more most much must ' +
+   'need only other over same should since some statement statements such than that their them then there these they this ' +
+   'those through under until very were what when where which while will with within without would your').split(' ').forEach(function (w) { STOP[w] = 1; });
+  function terms(s) {
+    var out = {};
+    String(s).toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9α-ω]+/).forEach(function (w) {
+      if (w.length < 4 || STOP[w]) return;
+      out[w.replace(/(izations?|isations?|ations?|ments?|ities|ity|ized|ised|izes|ises|ings?|ed|es|s)$/, '') || w] = 1;
+    });
+    return out;
+  }
+  var lessonIndex = {};
+  function lessonTerms(m) {
+    if (lessonIndex[m.id]) return lessonIndex[m.id];
+    var items = [], df = {};
+    /* head: the words that name the item, which are the bold lead-in of a key idea or the name of a formula */
+    var add = function (kind, x, text, head) { items.push({ kind: kind, x: x, t: terms(text), head: terms(head || '') }); };
+    m.pts.forEach(function (p) { add('idea', p, p, (p.match(/\*\*(.+?)\*\*/g) || []).join(' ')); });
+    (m.f || []).forEach(function (f) { add('formula', f, f[0] + ' ' + f[1], f[0]); });
+    (m.trap || []).forEach(function (t) { add('trap', t, t); });
+    if (m.ex) add('example', m.ex, m.ex.join(' '));
+    items.forEach(function (it) { for (var w in it.t) df[w] = (df[w] || 0) + 1; });
+    return (lessonIndex[m.id] = { items: items, df: df });
+  }
+  CFA.detail = function (q) {
+    var m = q && CFA.mods[q.mod]; if (!m) return null;
+    var out = { mod: m.id, others: [], gist: m.gist, ideas: [], formulas: [], traps: [], example: null };
+    /* a written question can give the reason each of its wrong answers is wrong */
+    var src = m.qs.concat(m.cq).filter(function (x) { return x.q === q.q && x.a === q.o[q.a]; })[0];
+    if (src && src.no) q.o.forEach(function (o, i) {
+      var k = src.w.indexOf(o);
+      if (i !== q.a && k >= 0 && src.no[k]) out.others.push({ i: i, t: o, why: src.no[k] });
+    });
+    /* Rank the lesson by the words it shares with the question. A word found in few parts of the lesson says
+       more than one found in all of them. Words from the answer and its explanation count for more than words
+       from the wrong choices, and a match on the name of an idea or formula counts for more than one in its text. */
+    var lx = lessonTerms(m), n = lx.items.length, want = {}, w;
+    var weigh = function (text, by) { var t = terms(text); for (var k in t) want[k] = Math.max(want[k] || 0, by); };
+    q.o.forEach(function (o, i) { if (i !== q.a) weigh(o, 0.5); });
+    weigh(q.q, 1);
+    weigh(q.o[q.a] + ' ' + (Array.isArray(q.e) ? q.e.join(' ') : q.e), 1.5);
+    weigh(q.c, 2);
+    var ranked = lx.items.map(function (it, i) {
+      var s = 0, k = 0;
+      for (w in it.t) if (want[w]) { s += Math.log((n + 1) / lx.df[w]) * want[w] * (it.head[w] ? 3 : 1); k++; }
+      return { it: it, s: s, k: k, i: i };
+    }).sort(function (a, b) { return b.s - a.s || a.i - b.i; });
+    var of = function (kind) { return ranked.filter(function (r) { return r.it.kind === kind; }); };
+    var best = ranked.length ? ranked[0].s : 0;
+    /* keep what scores close to the best item of its own kind, and not far below the best item overall */
+    var take = function (kind, max, share) {
+      var mine = of(kind), top = mine.length ? mine[0].s : 0;
+      return mine.filter(function (r, i) { return i < max && r.k >= 2 && r.s >= top * 0.6 && r.s >= best * share; }).map(function (r) { return r.it.x; });
+    };
+    out.ideas = take('idea', 3, 0.45);
+    out.formulas = take('formula', 3, q.src === 'gen' ? 0.3 : 0.5);
+    /* a calculation always gets its nearest formula */
+    if (q.src === 'gen' && !out.formulas.length) out.formulas = of('formula').filter(function (r) { return r.s > 0; }).slice(0, 1).map(function (r) { return r.it.x; });
+    out.traps = take('trap', 2, 0.4);
+    /* the worked example is shown only with a calculation that closely resembles it */
+    var ex = of('example')[0];
+    if (ex && q.src === 'gen' && ex.k >= 4 && ex.s >= best * 0.6) out.example = m.ex;
+    /* if nothing in the lesson stands out, fall back on its nearest key idea */
+    if (!out.ideas.length && !out.formulas.length && !out.traps.length && !out.example) out.ideas = of('idea').slice(0, 1).map(function (r) { return r.it.x; });
     return out;
   };
 

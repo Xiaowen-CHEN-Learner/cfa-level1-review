@@ -161,6 +161,24 @@
     ? (q.ol ? '<ol class="steps">' : '<ul class="why">') + q.e.map(x => '<li>' + mk(String(x).replace(/^(Accurate|Not accurate):/, '**$1:**')) + '</li>').join('') + (q.ol ? '</ol>' : '</ul>')
     : (q.e ? '<p>' + mk(q.e) + '</p>' : '');
   const where = m => esc(m.topic.short) + ' ' + m.n;
+  /* “Reveal detailed explanation”: why each of the other choices is wrong, then the part of the chapter’s lesson
+     the question draws on. It is closed until asked for. link adds a way to the lesson where the page has none. */
+  function detailed(q, link) {
+    const d = CFA.detail(q); if (!d) return '';
+    const m = CFA.mods[d.mod], named = q.c && q.c !== 'Imported question';
+    let h = '';
+    if (d.others.length) h += '<h3>Why the other ' + (d.others.length === 1 ? 'choice is' : 'choices are') + ' wrong</h3><ul class="dwrong">' +
+      d.others.map(x => '<li><span class="bub">' + 'ABC'[x.i] + '</span><div><b>' + mk(x.t) + '</b>' + mk(x.why) + '</div></li>').join('') + '</ul>';
+    h += '<h3>' + (named ? 'The concept: ' + esc(q.c) : 'The concept') + '</h3><p class="dfrom">From the lesson in ' + where(m) + ', ' + esc(m.t) + '</p><p class="dgist">' + mk(d.gist) + '</p>';
+    if (d.ideas.length) h += '<ul class="pts">' + d.ideas.map(p => '<li>' + mk(p) + '</li>').join('') + '</ul>';
+    /* a chapter can name its reference list (“The seven Standards”); a selection from it is headed “From the seven Standards” */
+    const fhead = !m.fh ? (d.formulas.length === 1 ? 'Formula' : 'Formulas') : d.formulas.length < m.f.length ? 'From ' + m.fh[0].toLowerCase() + m.fh.slice(1) : m.fh;
+    if (d.formulas.length) h += '<h3>' + esc(fhead) + '</h3><dl class="formulas">' + d.formulas.map(f => '<div><dt>' + mk(f[0]) + '</dt><dd>' + mk(f[1]) + '</dd></div>').join('') + '</dl>';
+    if (d.example) h += '<h3>A worked example from the lesson</h3><div class="ex"><p>' + mk(d.example[0]) + '</p><ol class="steps">' + d.example.slice(1).map(x => '<li>' + mk(x) + '</li>').join('') + '</ol></div>';
+    if (d.traps.length) h += '<h3>' + (d.traps.length === 1 ? 'Exam trap' : 'Exam traps') + '</h3><ul class="traps">' + d.traps.map(p => '<li>' + mk(p) + '</li>').join('') + '</ul>';
+    if (link) h += '<a class="dmore" href="#/m/' + m.id + '">Open the full lesson' + icon('more') + '</a>';
+    return '<details class="detail"><summary><span class="dshow">Reveal detailed explanation</span><span class="dhide">Hide detailed explanation</span>' + icon('more') + '</summary><div class="dbody">' + h + '</div></details>';
+  }
   const tagText = { 'new': 'New in 2027', changed: 'Revised for 2027' };
   /* a question shown after the fact, with the candidate's pick marked */
   function reviewed(q, pick, idk) {
@@ -168,7 +186,7 @@
     return '<div class="stem">' + mk(q.q) + '</div><ul class="ropts">' + q.o.map((o, i) =>
       '<li class="' + (i === q.a ? 'ok' : i === pick ? 'no' : '') + '"><span class="bub">' + 'ABC'[i] + '</span><span>' + mk(o) +
       (i === q.a ? ' <em>correct answer</em>' : i === pick ? ' <em>your answer</em>' : '') + '</span></li>').join('') + '</ul>' +
-      (idk ? '<p class="meta">You answered “I don’t know”.</p>' : '') + explain(q);
+      (idk ? '<p class="meta">You answered “I don’t know”.</p>' : '') + explain(q) + detailed(q);
   }
   function statusOf(m) {
     const st = modStat(m.id);
@@ -370,7 +388,7 @@
       h += '<div class="fb ' + (ok ? 'ok' : 'no') + '" id="fb" role="status"><p class="verdict">' + (ok ? 'Correct.' : (dk ? 'The answer is ' : 'Not quite. The answer is ') + 'ABC'[q.a] + '.') + '</p>' + explain(q) +
         '<p class="filed">' + (ok
           ? (fb.cleared ? 'Weak spot cleared: ' + esc(fb.cleared.slice(fb.cleared.indexOf('|') + 1)) + '.' : fb.left ? plural(fb.left, 'more correct answer') + ' in a row clears this weak spot.' : '')
-          : 'Filed in your mistake notebook under “' + esc(q.c) + '”.') + '</p></div>';
+          : 'Filed in your mistake notebook under “' + esc(q.c) + '”.') + '</p></div>' + detailed(q, true);
     }
     const last = s.i + 1 === s.qs.length;
     h += `<div class="qfoot">${s.exam && s.i ? '<button class="link" data-act="prev">Previous</button>' : ''}
@@ -698,7 +716,7 @@
     const k = e.key.toLowerCase(), i = 'abc'.indexOf(k) >= 0 ? 'abc'.indexOf(k) : '123'.indexOf(k);
     if (i >= 0 && k.length === 1) pick(i);
     else if (k === 'd') pick(0, true);
-    else if (k === 'enter' && session.picks[session.i] != null && !['BUTTON','A'].includes(document.activeElement.tagName)) next();
+    else if (k === 'enter' && session.picks[session.i] != null && !['BUTTON','A','SUMMARY'].includes(document.activeElement.tagName)) next();
   });
   function applyTheme() { S.theme === 'auto' ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('cfa27.theme', S.theme); } catch (e) { /* ignore */ } }
 

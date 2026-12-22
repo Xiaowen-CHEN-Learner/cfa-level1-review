@@ -36,6 +36,9 @@ for (const t of CFA.topics) {
       nq++;
       if ([q.c, q.q, q.a, q.w[0], q.w[1], q.e].some(bad)) err(m, 'question ' + q.id + ' has an empty field');
       if (new Set([q.a, q.w[0], q.w[1]]).size !== 3) err(m, 'question ' + q.id + ' has duplicate options');
+      // the detailed explanation says why each wrong answer is wrong
+      if (!Array.isArray(q.no) || q.no.length !== 2 || q.no.some(bad)) err(m, 'question ' + q.id + ' needs a reason for each of its two wrong answers');
+      else if (q.no[0] === q.no[1] || q.no.includes(q.e)) err(m, 'question ' + q.id + ' repeats a reason');
       if (!fresh.has(q.c)) warn(m, `concept "${q.c}" has no pool or generator of its own (may repeat a written question)`);
     });
     m.st.forEach((p, i) => {
@@ -67,6 +70,19 @@ for (const t of CFA.topics) {
   }
 }
 
+// the detailed explanation must find something in the lesson for every kind of question
+let ndetail = 0;
+for (const id of CFA.order) {
+  for (const q of CFA.moduleQuiz(id, {}, CFA.R(5))) {
+    const d = CFA.detail(q), m = CFA.mods[id]; ndetail++;
+    if (!d || d.mod !== id || bad(d.gist)) { err(m, 'no detailed explanation for "' + q.q.slice(0, 60) + '"'); continue; }
+    if (!d.ideas.length && !d.formulas.length && !d.traps.length && !d.example) err(m, 'detailed explanation of "' + q.c + '" shows nothing from the lesson');
+    if (q.src === 'q' && d.others.length !== 2) err(m, 'detailed explanation of ' + q.key + ' lists ' + d.others.length + ' wrong answers');
+    if (d.others.some(x => x.i === q.a || q.o[x.i] !== x.t || bad(x.why))) err(m, 'detailed explanation of ' + q.key + ' mislabels a choice');
+    if (d.ideas.some(x => !m.pts.includes(x)) || d.formulas.some(x => !m.f.includes(x)) || d.traps.some(x => !m.trap.includes(x))) err(m, 'detailed explanation of "' + q.c + '" quotes another lesson');
+  }
+}
+
 // the session builders must always return usable questions
 const R = CFA.R(7);
 for (const id of CFA.order) {
@@ -80,6 +96,7 @@ if (CFA.order.length >= 20 && mix.length !== 90) errs.push('mixed set returned '
 
 console.log(`\n${CFA.topics.length} topics, ${CFA.order.length} modules, ${nex} worked examples`);
 console.log(`${nq} written questions, ${npool} statement pools (${ncombo} combinations), ${ngen} numeric generators`);
+console.log(`${ndetail} detailed explanations checked`);
 CFA.topics.forEach(t => console.log(`  ${t.id.padEnd(4)} ${String(t.mods.length).padStart(2)} modules  ${t.name}`));
 if (warns.length && args.includes('--warn')) console.log('\nNotes:\n  ' + warns.join('\n  '));
 else if (warns.length) console.log(`\n${warns.length} notes (run with --warn to list)`);
