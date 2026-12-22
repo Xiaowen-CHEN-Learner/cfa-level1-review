@@ -164,6 +164,16 @@ input { accent-color: var(--accent); }
 .scores div { flex: 1; }
 .scores div + div { padding-left: 12px; border-left: 1px solid var(--rule-soft); }
 .activity .btn { width: 100%; min-height: 42px; margin-top: 14px; font-size: 14px; }
+/* Light exercise: the card on Practice and the note under its button on Today */
+.lightcard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-top: 20px; }
+.lightcard > div { flex: 1 1 18rem; min-width: 0; }
+.lightcard p { margin: 6px 0 0; color: var(--graphite); font-size: 14.5px; }
+.lightcard .btn { flex: none; }
+.lightnote { margin: 8px 0 0; font-size: 12.5px; color: var(--graphite); }
+@media (max-width: 40rem) {
+  .lightcard .btn { width: 100%; }
+  .activity .lightnote { grid-column: 1/-1; margin: -6px 0 0; }
+}
 .redpen { margin: 22px 0 0; padding: 2px 0 4px 16px; border-left: 3px solid var(--red); }
 .redpen p { margin-bottom: 12px; }
 .allgood { color: var(--green); font-weight: 500; }
@@ -318,6 +328,7 @@ summary { cursor: pointer; }
 .map { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 8px; margin: 20px 0; }
 .map button { position: relative; color: var(--ink); background: var(--sheet); border: 1px solid var(--graphite); font: 500 15px var(--sans); border-radius: 7px; min-height: 44px; cursor: pointer; }
 .map button.answered { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.map button.unsure { background: var(--tint); border: 1.5px dashed var(--ink); }
 .map .flagged { border-color: #B77C23; }
 .map .ico { position: absolute; right: 2px; top: 2px; width: 13px; height: 13px; fill: #EBAC4C; color: #A76613; stroke-width: 1.35; }
 .results .sectionline { margin: 24px 0 10px; }
@@ -342,6 +353,11 @@ summary { cursor: pointer; }
 .opt.no .bub, .ropts .no .bub { color: var(--red); }
 .opt.no .otext { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 1.5px; }
 .opt.dim { opacity: .55; cursor: default; }
+/* “I don’t know”: a fourth, quieter choice under the answers */
+.opt.idk { border-style: dashed; color: var(--graphite); }
+.opt.idk small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; }
+.opt.idk.sel, .opt.idk.no { border-style: solid; color: var(--ink); }
+.opt.idk.no .otext { text-decoration: none; }
 .fb { margin-top: 20px; padding: 2px 0 2px 16px; border-left: 3px solid var(--green); }
 .fb.no { border-left-color: var(--red); }
 .verdict { font-weight: 600; margin-bottom: 8px; }

@@ -65,6 +65,23 @@ assert.equal(redistributed.filter(q => q.mod === first.id).length, capacity);
 const chapter = mix(10, m => m === first);
 assert.equal(chapter.filter(q => q.src !== 'st').length, first.qs.length + first.gen.length);
 
+// A light set keeps the exam weighting and leaves the calculation generators out.
+for (const seed of [45, 46, 47]) {
+  const light = CFA.mix(10, all, {}, CFA.R(seed), { light: true });
+  assert.equal(light.length, 10);
+  assert.ok(light.every(q => q.src !== 'gen' && !q.o.every(o => CFA._.numVal(o) !== null)));
+  assert.equal(new Set(light.map(signature)).size, 10);
+  assert.equal(new Set(light.map(q => CFA.mods[q.mod].topic)).size, 10);
+}
+assert.ok(mix(30, all).some(q => q.src === 'gen'));
+assert.equal(CFA.mix(90, m => m === first, {}, CFA.R(45), { light: true }).length, capacity - first.gen.length);
+// Written questions with three figures as choices need arithmetic, so a light set skips them too.
+const index = CFA.mods.qm3, sums = index.qs.filter(q => [q.a, ...q.w].every(x => CFA._.numVal(x) !== null));
+assert.equal(sums.length, 1);
+const lightIndex = CFA.mix(90, m => m === index, {}, CFA.R(45), { light: true });
+assert.ok(lightIndex.length && lightIndex.every(q => q.key !== sums[0].id));
+assert.ok(mix(90, m => m === index).some(q => q.key === sums[0].id));
+
 // A written-only concept can be retried without awarding credit for a different concept.
 const item = { mod: first.id, c: 'Extra', q: 'Which one?', a: 'A', w: ['B', 'C'], e: 'A' };
 CFA.setCustom([{ ...item, id: 'one' }, { ...item, id: 'two', q: 'Another one?' }]);
@@ -75,4 +92,4 @@ assert.equal(retries[1].repeat, true);
 // A generator with no variety should stop after its first draw.
 first.gen.push({ c: 'Constant', f: () => item });
 assert.equal(drill(first.id, 'Constant').length, 1);
-console.log('Practice engine checks passed for ' + concepts + ' concepts, weighted sets, narrow scopes and retries.');
+console.log('Practice engine checks passed for ' + concepts + ' concepts, weighted sets, light sets, narrow scopes and retries.');

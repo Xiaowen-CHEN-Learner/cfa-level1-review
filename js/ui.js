@@ -53,7 +53,7 @@
 
   /* ---------- recording an answer ---------- */
   function concept(k) { return S.c[k] || (S.c[k] = { ok: 0, no: 0, streak: 0, open: false, t: 0 }); }
-  function record(q, pick, deferSave = false) {
+  function record(q, pick, deferSave = false, idk = false) {
     const ok = pick === q.a, now = Date.now(), d = ymd(new Date()), key = q.mod + '|' + q.c, out = { ok: ok, cleared: null, left: null };
     const dd = S.day[d] || (S.day[d] = [0, 0]); dd[0]++; if (ok) dd[1]++;
     if (q.key && q.src !== 'gen') S.seen[q.key] = [((S.seen[q.key] || [0])[0]) + 1, now, ok ? 1 : 0];
@@ -69,7 +69,9 @@
       c.streak = 0; c.no++; c.open = true; c.t = now; delete c.cleared;
     }
     if (!ok) {
-      S.miss.unshift({ t: now, mod: q.mod, c: q.c, q: q.q, o: q.o, p: pick, a: q.a, e: q.e, ol: q.ol ? 1 : 0, src: q.src });
+      const miss = { t: now, mod: q.mod, c: q.c, q: q.q, o: q.o, p: pick, a: q.a, e: q.e, ol: q.ol ? 1 : 0, src: q.src };
+      if (idk) miss.idk = 1;
+      S.miss.unshift(miss);
       if (S.miss.length > 250) S.miss.length = 250;
     }
     if (!deferSave) save();
@@ -115,6 +117,23 @@
     const label = CFA.topics.find(t => t.id === scope)?.name || ({s1:'Session 1', s2:'Session 2', studied:'Opened chapters'})[scope];
     start('mix', (exam ? 'Timed practice' : 'Mixed practice') + (label ? ' · ' + label : ''), qs, { exam: !!exam, limit: exam ? qs.length * 90 : 0 });
   }
+  /* A light exercise: ten concept questions with no calculations and no timer. It reviews the
+     chapters already opened once there are enough of them to give some variety. */
+  const LIGHT = 10, LIGHT_MIN = 5; /* the Practice card spells LIGHT_MIN out as “five” */
+  const lightScope = () => modules.filter(inScope('studied')).length >= LIGHT_MIN ? 'studied' : 'all';
+  function startLight() {
+    let qs = CFA.mix(LIGHT, inScope(lightScope()), S.seen, R, { light: true });
+    if (qs.length < LIGHT) qs = CFA.mix(LIGHT, inScope('all'), S.seen, R, { light: true });
+    start('mix', 'Light exercise', R.shuffle(qs), { light: true });
+  }
+  const lightButton = (label, cls) => busy() && session.light
+    ? `<a class="${cls}" href="#/q">Resume light exercise</a>`
+    : `<button class="${cls}" data-act="light">${label}</button>`;
+  /* “I don’t know” is graded as a miss. picks[] keeps a wrong choice as a stand-in, so scoring and
+     copies of the app from before this button read the set the same way; idk[] marks the position. */
+  const unsure = (s, i) => !!s.idk?.[i];
+  const standIn = q => (q.a + 1) % 3;
+  const unsureCount = s => (s.idk || []).filter(Boolean).length;
   function score() {
     let ok = 0; session.qs.forEach((q, i) => { if (session.picks[i] === q.a) ok++; });
     return { ok: ok, n: session.qs.length };
@@ -122,7 +141,7 @@
   function finish() {
     const s = session; if (!s || s.done) return;
     s.done = true; s.t1 = s.exam ? Math.min(Date.now(), s.t0 + s.limit * 1000) : Date.now();
-    if (s.exam) s.qs.forEach((q, i) => { if (s.picks[i] != null) record(q, s.picks[i], true); });
+    if (s.exam) s.qs.forEach((q, i) => { if (s.picks[i] != null) record(q, s.picks[i], true, unsure(s, i)); });
     if (s.kind === 'module') {
       const st = S.m[s.mod] || (S.m[s.mod] = {}), sc = score();
       st.n = (st.n || 0) + 1; st.last = Date.now();
@@ -144,10 +163,12 @@
   const where = m => esc(m.topic.short) + ' ' + m.n;
   const tagText = { 'new': 'New in 2027', changed: 'Revised for 2027' };
   /* a question shown after the fact, with the candidate's pick marked */
-  function reviewed(q, pick) {
+  function reviewed(q, pick, idk) {
+    if (idk) pick = null;
     return '<div class="stem">' + mk(q.q) + '</div><ul class="ropts">' + q.o.map((o, i) =>
       '<li class="' + (i === q.a ? 'ok' : i === pick ? 'no' : '') + '"><span class="bub">' + 'ABC'[i] + '</span><span>' + mk(o) +
-      (i === q.a ? ' <em>correct answer</em>' : i === pick ? ' <em>your answer</em>' : '') + '</span></li>').join('') + '</ul>' + explain(q);
+      (i === q.a ? ' <em>correct answer</em>' : i === pick ? ' <em>your answer</em>' : '') + '</span></li>').join('') + '</ul>' +
+      (idk ? '<p class="meta">You answered “I don’t know”.</p>' : '') + explain(q);
   }
   function statusOf(m) {
     const st = modStat(m.id);
@@ -213,6 +234,8 @@
           <div class="scores"><div><strong>${td[0]}</strong>Answered</div><div><strong>${td[1]}</strong>Correct</div><div><strong>${td[0] ? pct(td[1] / td[0]) : '–'}</strong>Accuracy</div></div>
           <a class="rowlink" href="#/mistakes"><span>Open weak spots</span><b>${weak.length}</b>${icon('more')}</a>
           ${weak.length ? '<button class="btn red" data-act="drill">Practice weak spots</button>' : ''}
+          ${lightButton(LIGHT + '-question light exercise', 'btn ghost')}
+          <p class="lightnote">Quick concept questions. No calculator, no timer.</p>
         </section>
         ${session?.done ? '<a class="rowlink panel" href="#/q">View last results' + icon('more') + '</a>' : ''}
       </aside>
@@ -305,15 +328,15 @@
   const isFlagged = i => !!session.flags?.[i];
   const answered = s => s.picks.filter(v => v != null).length;
   function examMap(s,head) {
-    const n = s.qs.length, left = n - answered(s), flags = (s.flags || []).filter(Boolean).length;
+    const n = s.qs.length, left = n - answered(s), flags = (s.flags || []).filter(Boolean).length, dk = unsureCount(s);
     return `<div class="quiz">${head}<h1>Review your answers</h1>
-      <p class="meta">${answered(s)} answered · ${left} unanswered · ${flags} flagged</p>
+      <p class="meta">${answered(s) - dk} answered · ${left} unanswered · ${flags} flagged${dk ? ` · ${dk} “I don’t know”` : ''}</p>
       <div class="map">${s.qs.map((q,i) => {
-        const picked = s.picks[i] != null;
-        return `<button data-act="jump" data-i="${i}" class="${picked ? 'answered' : ''} ${isFlagged(i) ? 'flagged' : ''}"
-          aria-label="Question ${i+1}, ${picked ? 'answered' : 'unanswered'}${isFlagged(i) ? ', flagged' : ''}">${i+1}${isFlagged(i) ? icon('flag') : ''}</button>`;
+        const picked = s.picks[i] != null, idk = unsure(s, i);
+        return `<button data-act="jump" data-i="${i}" class="${idk ? 'unsure' : picked ? 'answered' : ''} ${isFlagged(i) ? 'flagged' : ''}"
+          aria-label="Question ${i+1}, ${idk ? 'marked I don’t know' : picked ? 'answered' : 'unanswered'}${isFlagged(i) ? ', flagged' : ''}">${i+1}${isFlagged(i) ? icon('flag') : ''}</button>`;
       }).join('')}</div>
-      <p class="meta">Filled squares are answered. Select a number to revisit it.${left ? ' Unanswered questions count as incorrect in this score.' : ''}</p>
+      <p class="meta">Filled squares are answered. ${dk ? 'Dashed squares are marked “I don’t know”. ' : ''}Select a number to revisit it.${left ? ' Unanswered questions count as incorrect in this score.' : ''}</p>
       <div class="after">${left ? `<button class="btn" data-act="jump" data-i="${s.qs.findIndex((q,i) => s.picks[i] == null)}">Next unanswered</button>` : ''}
       ${flags ? `<button class="btn ghost" data-act="jump" data-i="${s.flags.findIndex(Boolean)}">First flagged</button>` : ''}
       <button class="btn ${left ? 'ghost' : ''}" data-act="submitset">Submit set</button></div></div>`;
@@ -328,18 +351,23 @@
       <div class="bar"><i style="width:${100*answered(s)/s.qs.length}%"></i></div>`;
     if (s.exam && s.review) return examMap(s,head);
     const q = s.qs[s.i], pick = s.picks[s.i], shown = !s.exam && pick != null, m = CFA.mods[q.mod], fb = s.fb[s.i] || {};
+    const dk = unsure(s, s.i), chosen = dk ? null : pick;
     let h = '<div class="quiz">' + head;
     if (s.exam) h += `<div class="examnav"><button class="link" data-act="flag" aria-pressed="${isFlagged(s.i)}">${icon('flag')} ${isFlagged(s.i) ? 'Flagged' : 'Flag for review'}</button><button class="link" data-act="review">Review all (${answered(s)}/${s.qs.length})</button></div>`;
     if (!s.exam && m) h += '<p class="qfrom">' + where(m) + ', ' + esc(m.t) + (q.repeat ? ' · Repeat question' : '') + '</p>';
     h += '<div class="stem">' + mk(q.q) + '</div><div class="opts">' + q.o.map((o, i) => {
       let c = 'opt';
-      if (shown) c += i === q.a ? ' ok' : i === pick ? ' no' : ' dim'; else if (pick === i) c += ' sel';
-      return '<button class="' + c + '" data-act="pick" data-i="' + i + '"' + (shown ? ' disabled' : ' aria-pressed="' + (pick === i) + '"') + '><span class="bub">' + 'ABC'[i] + '</span><span class="otext">' + mk(o) + '</span></button>';
-    }).join('') + '</div>';
-    if (!shown) h += '<p class="keyhint">Press A, B or C to choose an answer. Press Enter to continue.</p>';
+      if (shown) c += i === q.a ? ' ok' : i === chosen ? ' no' : ' dim'; else if (chosen === i) c += ' sel';
+      return '<button class="' + c + '" data-act="pick" data-i="' + i + '"' + (shown ? ' disabled' : ' aria-pressed="' + (chosen === i) + '"') + '><span class="bub">' + 'ABC'[i] + '</span><span class="otext">' + mk(o) + '</span></button>';
+    }).join('');
+    /* a fourth choice: file the question in the mistake notebook without guessing */
+    if (!shown || dk) h += '<button class="opt idk' + (shown ? ' no' : dk ? ' sel' : '') + '" data-act="idk"' + (shown ? ' disabled' : ' aria-pressed="' + dk + '"') + '><span class="bub">?</span><span class="otext">I don’t know' +
+      (shown ? '' : '<small>' + (s.exam ? 'Counts as a miss and goes to my mistakes when I submit' : 'Show the answer and add it to my mistakes') + '</small>') + '</span></button>';
+    h += '</div>';
+    if (!shown) h += '<p class="keyhint">Press A, B or C to choose an answer, or D if you don’t know. Press Enter to continue.</p>';
     if (shown) {
       const ok = pick === q.a;
-      h += '<div class="fb ' + (ok ? 'ok' : 'no') + '" id="fb" role="status"><p class="verdict">' + (ok ? 'Correct.' : 'Not quite. The answer is ' + 'ABC'[q.a] + '.') + '</p>' + explain(q) +
+      h += '<div class="fb ' + (ok ? 'ok' : 'no') + '" id="fb" role="status"><p class="verdict">' + (ok ? 'Correct.' : (dk ? 'The answer is ' : 'Not quite. The answer is ') + 'ABC'[q.a] + '.') + '</p>' + explain(q) +
         '<p class="filed">' + (ok
           ? (fb.cleared ? 'Weak spot cleared: ' + esc(fb.cleared.slice(fb.cleared.indexOf('|') + 1)) + '.' : fb.left ? plural(fb.left, 'more correct answer') + ' in a row clears this weak spot.' : '')
           : 'Filed in your mistake notebook under “' + esc(q.c) + '”.') + '</p></div>';
@@ -353,25 +381,26 @@
     const s = session, sc = score(), missed = [], seenK = {};
     s.qs.forEach((q, i) => { const k = q.mod + '|' + q.c; if (s.picks[i] != null && s.picks[i] !== q.a && !seenK[k]) { seenK[k] = 1; missed.push(k); } });
     const openMissed = missed.filter(k => S.c[k] && S.c[k].open), nx = s.kind === 'module' ? CFA.order[CFA.order.indexOf(s.mod) + 1] : null;
-    const secs = Math.max(0,Math.round((s.t1 - s.t0) / 1000)), blanks = sc.n - answered(s);
+    const secs = Math.max(0,Math.round((s.t1 - s.t0) / 1000)), blanks = sc.n - answered(s), dk = unsureCount(s);
     const timedOut = s.exam && s.t1 >= s.t0 + s.limit * 1000;
     let h = `<div class="results"><h1>${sc.ok} of ${sc.n} correct · ${pct(sc.ok/sc.n)}</h1>
       <p class="meta">${esc(s.title)} · ${Math.floor(secs/60)}m ${secs%60}s${timedOut ? ' · Time expired' : ''}</p>
-      <p>${sc.ok} correct · ${sc.n - blanks - sc.ok} incorrect${s.exam ? ` · ${blanks} unanswered` : ''}</p>`;
+      <p>${sc.ok} correct · ${sc.n - blanks - sc.ok - dk} incorrect${dk ? ` · ${dk} “I don’t know”` : ''}${s.exam ? ` · ${blanks} unanswered` : ''}</p>`;
     if (blanks) h += `<p class="meta">Blanks lower your set score. Only attempted questions affect topic accuracy and your mistake notebook.</p><button class="btn ghost" data-act="blanks">Practice ${blanks} unanswered</button>`;
     if (openMissed.length) h += '<section class="redpen"><p><b>' + plural(openMissed.length, 'weak spot') + '</b> from this set: ' + openMissed.map(k => esc(k.slice(k.indexOf('|') + 1))).join(', ') + '.</p><button class="btn red" data-act="drillset" data-k="' + esc(JSON.stringify(openMissed)) + '">Review these weak spots</button></section>';
     else if (!blanks) h += '<p class="allgood">No new weak spots from this set.</p>';
     h += '<div class="after">' + (nx ? '<a class="btn" href="#/m/' + nx + '">Go to the next chapter</a>' : '') +
       (s.kind === 'module' ? '<button class="btn ghost" data-act="quiz" data-id="' + s.mod + '">Try a new set on this chapter</button>' : '') +
+      (s.light ? '<button class="btn ghost" data-act="light">Another light exercise</button>' : '') +
       '<a class="btn ghost" href="#/">Back to today</a></div>';
     h += `<div class="sectionline"><h2>Review</h2>${s.qs.some((q,i) => s.picks[i] !== q.a || isFlagged(i)) ? '<label><input type="checkbox" id="needs-review"> Missed or flagged only</label>' : ''}</div>
       <div class="review">` + s.qs.map((q,i) => {
-        const p = s.picks[i], ok = p === q.a, m = CFA.mods[q.mod];
+        const p = s.picks[i], ok = p === q.a, m = CFA.mods[q.mod], idk = unsure(s, i);
         return `<details class="${ok ? '' : 'no'}" data-needs="${!ok || isFlagged(i)}"><summary>
-          <span class="mark">${ok ? '✓' : p == null ? '–' : '✗'}</span>
-          <span><b>${i+1}. ${esc(q.c)}${isFlagged(i) ? ' · Flagged' : ''}${p == null ? ' · Unanswered' : ''}</b><br>
+          <span class="mark">${ok ? '✓' : p == null ? '–' : idk ? '?' : '✗'}</span>
+          <span><b>${i+1}. ${esc(q.c)}${isFlagged(i) ? ' · Flagged' : ''}${p == null ? ' · Unanswered' : idk ? ' · I don’t know' : ''}</b><br>
           ${esc(q.q.replace(/\n/g,' ').replace(/\*\*|==/g,'').slice(0,90))}${q.q.length > 90 ? '…' : ''}</span></summary>
-          ${reviewed(q,p)}<p><a href="#/m/${m.id}">Review lesson · ${esc(m.t)}</a></p></details>`;
+          ${reviewed(q,p,idk)}<p><a href="#/m/${m.id}">Review lesson · ${esc(m.t)}</a></p></details>`;
       }).join('') + '</div></div>';
     return h;
   }
@@ -388,7 +417,7 @@
           const m = CFA.mods[w.mod], qs = S.miss.filter(x => x.mod === w.mod && x.c === w.c).slice(0, 3);
           return '<li><details><summary><span class="wname">' + esc(w.c) + '</span><span class="wmeta">' + where(m) + ', missed ' + (w.s.no === 1 ? 'once' : w.s.no + ' times') +
             '<span class="ticks" aria-label="' + w.s.streak + ' of ' + CLEAR + ' correct answers towards clearing">' + [0, 1].map(i => '<i' + (i < w.s.streak ? ' class="on"' : '') + '></i>').join('') + '</span></span></summary>' +
-            '<div class="wbody">' + qs.map(x => reviewed(x, x.p)).join('<hr>') + '<p><button class="btn ghost" data-act="drillone" data-k="' + esc(w.k) + '">Practice this concept</button> <a href="#/m/' + m.id + '">Reread the lesson</a></p></div></details></li>';
+            '<div class="wbody">' + qs.map(x => reviewed(x, x.p, x.idk)).join('<hr>') + '<p><button class="btn ghost" data-act="drillone" data-k="' + esc(w.k) + '">Practice this concept</button> <a href="#/m/' + m.id + '">Reread the lesson</a></p></div></details></li>';
         }).join('') + '</ul>';
       });
     }
@@ -403,7 +432,7 @@
     return ['I am preparing for the CFA Level I exam (2027 curriculum). Write ' + n + ' new multiple-choice practice questions on my weak concepts listed below, spread evenly across them.',
       'Rules: Level I style and difficulty. A short stem. Exactly three answer choices, one correct. Wrong choices should reflect common mistakes. Use calculations where the concept is quantitative. Write original questions; do not copy or lightly reword my examples.', '',
       'My weak concepts:'].concat(weak.map(w => '- module "' + w.mod + '" (' + CFA.mods[w.mod].topic.name + ': ' + CFA.mods[w.mod].t + '), concept "' + w.c + '", missed ' + w.s.no + ' time(s)'), ['',
-      'Questions I recently got wrong, for calibration only:'], ex.map((x, i) => (i + 1) + '. ' + x.q.replace(/\n/g, ' ') + ' (I chose: ' + x.o[x.p] + '. Correct: ' + x.o[x.a] + ')'), ['',
+      'Questions I recently got wrong, for calibration only:'], ex.map((x, i) => (i + 1) + '. ' + x.q.replace(/\n/g, ' ') + (x.idk ? ' (I did not know the answer. Correct: ' : ' (I chose: ' + x.o[x.p] + '. Correct: ') + x.o[x.a] + ')'), ['',
       'Reply with ONLY a JSON array and no other text, in exactly this shape:',
       '[{"module":"<module id exactly as listed, e.g. qm3>","concept":"<concept name exactly as listed>","q":"<question>","correct":"<correct choice>","wrong":["<wrong choice>","<wrong choice>"],"explain":"<step-by-step explanation>"}]']).join('\n');
   }
@@ -411,7 +440,11 @@
   function vPractice() {
     const studied = modules.filter(inScope('studied')).length;
     const radio = (name,val,label,on) => `<label class="chip"><input type="radio" name="${name}" value="${val}"${on ? ' checked' : ''}><span>${label}</span></label>`;
-    return resume() + `<h1>Mixed practice</h1><p class="meta">Build a set using the 2027 topic weights. Choose a session to focus on its five topics.</p>
+    return resume() + `<h1>Practice</h1>
+      <section class="panel lightcard"><div><h2>Light exercise</h2>
+        <p>${LIGHT} quick concept questions with the explanation after each one. No calculations, no timer. ${lightScope() === 'studied' ? `From the ${studied} chapters you’ve opened.` : 'From all chapters until you’ve opened five.'}</p></div>
+        ${lightButton('Start light exercise', 'btn')}</section>
+      <h2>Mixed practice</h2><p class="meta">Build a set using the 2027 topic weights. Choose a session to focus on its five topics.</p>
       <form id="pform">
         <fieldset><legend>Questions</legend><div class="chips">${[10,30,90].map(n => radio('n',n,n,n===10)).join('')}</div></fieldset>
         <fieldset><legend>Topics</legend><select id="ptopic" name="scope" aria-label="Question scope">
@@ -513,11 +546,13 @@
   }
 
   /* ---------- actions ---------- */
-  function pick(i) {
+  function pick(i, idk = false) {
     const s = session; if (!s || s.done) return;
     if (!s.exam && s.picks[s.i] != null) return;
-    s.picks[s.i] = i;
-    if (!s.exam) s.fb[s.i] = record(s.qs[s.i], i);
+    const q = s.qs[s.i];
+    s.picks[s.i] = idk ? standIn(q) : i;
+    if (idk || s.idk) (s.idk || (s.idk = []))[s.i] = idk;
+    if (!s.exam) s.fb[s.i] = record(q, s.picks[s.i], false, idk);
     saveSession(); render(true);
     const fb = document.getElementById('fb');
     if (fb && fb.getBoundingClientRect().top > window.innerHeight * 0.75) fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -565,6 +600,8 @@
     drillset: el => startDrill(JSON.parse(el.dataset.k)),
     mixtopic: el => startMix(10, el.dataset.id, false),
     pick: el => pick(+el.dataset.i),
+    idk: () => pick(0, true),
+    light: () => startLight(),
     next: next,
     prev: () => jump(session.i - 1),
     review,
@@ -660,6 +697,7 @@
     if (session.review || e.repeat) return;
     const k = e.key.toLowerCase(), i = 'abc'.indexOf(k) >= 0 ? 'abc'.indexOf(k) : '123'.indexOf(k);
     if (i >= 0 && k.length === 1) pick(i);
+    else if (k === 'd') pick(0, true);
     else if (k === 'enter' && session.picks[session.i] != null && !['BUTTON','A'].includes(document.activeElement.tagName)) next();
   });
   function applyTheme() { S.theme === 'auto' ? document.documentElement.removeAttribute('data-theme') : document.documentElement.setAttribute('data-theme', S.theme); try { localStorage.setItem('cfa27.theme', S.theme); } catch (e) { /* ignore */ } }

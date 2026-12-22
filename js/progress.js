@@ -38,7 +38,8 @@
       (c.cleared === undefined || count(c.cleared))) &&
     mapOf(x.day, (d, a) => date(d) && listOf(a, count) && a.length === 2 && a[1] <= a[0]) &&
     mapOf(x.seen, (k, a) => text(k) && listOf(a, count) && a.length === 3 && a[2] <= 1) &&
-    listOf(x.miss, q => question(q) && count(q.t) && choice(q.p) && q.p !== q.a) &&
+    // An “I don’t know” answer is marked idk and keeps a wrong choice in p, so earlier copies of the app can still read it.
+    listOf(x.miss, q => question(q) && count(q.t) && choice(q.p) && q.p !== q.a && (q.idk === undefined || q.idk === 1)) &&
     listOf(x.custom, custom) && (x.saved === undefined || listOf(x.saved, text));
 
   CFA.validSession = s => {
@@ -54,6 +55,10 @@
       slots(s.picks, choice) && slots(s.fb, f => record(f) && typeof f.ok === 'boolean' &&
         (f.cleared == null || concept(f.cleared)) && (f.left == null || count(f.left))) &&
       (s.flags === undefined || slots(s.flags, f => typeof f === 'boolean')) &&
-      (s.review === undefined || typeof s.review === 'boolean');
+      (s.review === undefined || typeof s.review === 'boolean') &&
+      (s.light === undefined || s.light === true) &&
+      // Where idk is set, the matching pick is the wrong choice that stands in for “I don’t know”.
+      (s.idk === undefined || (slots(s.idk, f => typeof f === 'boolean') &&
+        s.idk.every((f, i) => !f || (choice(s.picks[i]) && s.picks[i] !== s.qs[i].a))));
   };
 })(typeof window !== 'undefined' ? window.CFA : globalThis.CFA);

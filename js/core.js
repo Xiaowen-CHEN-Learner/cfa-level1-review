@@ -196,9 +196,13 @@
     return fallback;
   };
 
-  function pickAny(m, seen, R, used, morePools) {
+  /* a written question whose three choices are all figures is a calculation in disguise */
+  function figures(q) { return numVal(q.a) !== null && q.w.every(function (w) { return numVal(w) !== null; }); }
+  function pickAny(m, seen, R, used, morePools, light) {
     var c = [];
-    m.qs.concat(m.cq).forEach(function (q) { if (!used[q.id]) c.push([seen && seen[q.id] ? 1 : 3, function () { return fromQ(q, R); }]); });
+    m.qs.concat(m.cq).forEach(function (q) {
+      if (!used[q.id] && !(light && figures(q))) c.push([seen && seen[q.id] ? 1 : 3, function () { return fromQ(q, R); }]);
+    });
     m.st.forEach(function (p, i) {
       var pool = 'pool:' + m.id + ':' + i;
       if (morePools || !used[pool]) c.push([2, function () {
@@ -206,7 +210,8 @@
         return fromPool(m, i, R, seen, used);
       }]);
     });
-    m.gen.forEach(function (g, i) { if (!used['g:' + m.id + ':' + i]) c.push([3, function () { return fromGen(m, i, R); }]); });
+    /* a light set also leaves the calculation generators out */
+    if (!light) m.gen.forEach(function (g, i) { if (!used['g:' + m.id + ':' + i]) c.push([3, function () { return fromGen(m, i, R); }]); });
     while (c.length) {
       var tot = c.reduce(function (s, x) { return s + x[0]; }, 0), r = R.u() * tot, k = 0;
       for (; k < c.length - 1; k++) { r -= c[k][0]; if (r <= 0) break; }
@@ -218,10 +223,10 @@
 
   /* Rotate through chapters in a topic. Only reuse statement pools once all
      other sources in that topic have had a chance. */
-  function drawTopic(t, seen, R, used) {
+  function drawTopic(t, seen, R, used, light) {
     while (t.mods.length || t.more.length) {
       var list = t.mods.length ? t.mods : t.more;
-      var m = list.shift(), q = pickAny(m, seen, R, used, list === t.more);
+      var m = list.shift(), q = pickAny(m, seen, R, used, list === t.more, light);
       if (q) {
         list.push(m);
         used[q.key] = used[exercise(q)] = true;
@@ -232,9 +237,11 @@
   }
 
   /* Apportion by exam weight. If a narrow selection runs out of questions,
-     redistribute its unfilled places among the remaining topics. */
-  CFA.mix = function (n, allow, seen, R) {
+     redistribute its unfilled places among the remaining topics.
+     opts.light keeps to concept questions: statement sets and written questions that need no arithmetic. */
+  CFA.mix = function (n, allow, seen, R, opts) {
     n = Math.floor(n);
+    var light = !!(opts && opts.light);
     var ts = CFA.topics.map(function (t) {
       var mods = R.shuffle(t.mods.filter(allow));
       return { mods: mods, more: mods.filter(function (m) { return m.st.length; }), w: (t.w[0] + t.w[1]) / 2 };
@@ -246,7 +253,7 @@
       R.shuffle(ts).sort(function (a, b) { return b.rem - a.rem; }).slice(0, left).forEach(function (x) { x.q++; });
       ts = ts.filter(function (x) {
         for (var i = 0; i < x.q; i++) {
-          var q = drawTopic(x, seen, R, used);
+          var q = drawTopic(x, seen, R, used, light);
           if (!q) return false;
           out.push(q);
         }

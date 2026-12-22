@@ -107,4 +107,50 @@ assert.deepEqual(state(), backup);
 elements.pastein.value = JSON.stringify({ ...backup, saved: [] }); action('pasteprogress');
 assert.deepEqual(state().saved, []);
 assert.equal(set(), null);
-console.log('Study flow checks passed for timed review, retries, expiry, saved progress and imports.');
+
+// A light exercise: ten concept questions without calculations or a timer.
+go('#/'); action('light');
+assert.equal(location.hash, '#/q');
+assert.equal(set().title, 'Light exercise');
+assert.ok(set().light && !set().exam && set().qs.length === 10 && set().qs.every(q => q.src !== 'gen'));
+go('#/practice');
+assert.match(app.innerHTML, /Resume light exercise/);
+go('#/q');
+// “I don't know” shows the answer and files the question without a guess.
+const earlier = state().miss.length, unknown = set().qs[0];
+action('idk');
+assert.match(app.innerHTML, /The answer is [ABC]\./);
+assert.doesNotMatch(app.innerHTML, /Not quite/);
+assert.equal(state().miss.length, earlier + 1);
+assert.equal(state().miss[0].idk, 1);
+assert.equal(state().miss[0].q, unknown.q);
+assert.notEqual(state().miss[0].p, unknown.a);
+assert.equal(state().c[unknown.mod + '|' + unknown.c].open, true);
+assert.deepEqual(set().idk, [true]);
+action('idk'); answer(true);
+assert.equal(state().miss.length, earlier + 1, 'A graded answer cannot be changed');
+action('next'); answer(false); action('next');
+handlers.keydown({ key: 'D' });
+assert.deepEqual(set().idk, [true, false, true]);
+for (let i = 3; i < 10; i++) { action('next'); answer(true); }
+action('next');
+assert.match(app.innerHTML, /7 correct · 1 incorrect · 2 “I don’t know”/);
+assert.match(app.innerHTML, /Another light exercise/);
+assert.equal(state().miss.filter(x => x.idk).length, 2);
+go('#/mistakes');
+assert.match(app.innerHTML, /You answered “I don’t know”\./);
+
+// In a timed set the mark can be replaced by an answer. Only marks left at submission are filed.
+startTimed();
+action('idk'); action('next'); action('idk');
+assert.deepEqual(set().idk, [true, true]);
+assert.equal(state().miss.length, earlier + 3, 'Nothing is filed before a timed set is submitted');
+action('prev'); answer(true);
+assert.deepEqual(set().idk, [false, true]);
+action('review');
+assert.match(app.innerHTML, /1 answered · 8 unanswered · 0 flagged · 1 “I don’t know”/);
+action('submitset');
+assert.match(app.innerHTML, /1 correct · 0 incorrect · 1 “I don’t know” · 8 unanswered/);
+assert.equal(state().miss.length, earlier + 4);
+assert.equal(state().miss[0].idk, 1);
+console.log('Study flow checks passed for timed review, retries, expiry, saved progress, imports, light sets and “I don’t know”.');

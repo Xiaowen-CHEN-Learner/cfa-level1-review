@@ -41,6 +41,12 @@ for (const invalid of [
   ].map(fields => ({ ...progress, ...fields }))
 ]) assert.equal(CFA.validProgress(roundTrip(invalid)), false);
 
+// An “I don't know” answer is marked idk and keeps a wrong choice in p, which earlier versions can still read.
+assert.equal(CFA.validProgress(roundTrip({ ...progress, miss: [{ ...progress.miss[0], idk: 1 }] })), true);
+for (const idk of [0, 2, true, '1', null]) {
+  assert.equal(CFA.validProgress(roundTrip({ ...progress, miss: [{ ...progress.miss[0], idk }] })), false);
+}
+
 CFA.setCustom(progress.custom);
 for (const id of CFA.order) assert.equal(CFA.validSession(roundTrip(quiz(id))), true, id);
 const drill = { ...legacy, kind: 'drill', picks: [pick], fb: [{ ok: false, cleared: null, left: null }] };
@@ -49,6 +55,16 @@ const timed = { ...legacy, kind: 'mix', exam: true, limit: 8100, qs: CFA.mix(90,
 for (const valid of [legacy, drill, timed, { ...timed, i: 90 }, { ...legacy, done: true, t1: t, i: legacy.qs.length }]) {
   assert.equal(CFA.validSession(roundTrip(valid)), true);
 }
+const wrong = i => (timed.qs[i].a + 1) % 3;
+for (const valid of [
+  { ...legacy, light: true }, { ...drill, idk: [true] }, { ...timed, idk: [false, false] },
+  { ...timed, picks: [null, wrong(1), timed.qs[2].a], idk: [null, true, false] }
+]) assert.equal(CFA.validSession(roundTrip(valid)), true);
+for (const invalid of [
+  { ...legacy, light: 'yes' }, { ...drill, picks: [q.a], idk: [true] }, { ...drill, picks: [], idk: [true] },
+  { ...timed, idk: [1] }, { ...timed, picks: [null, wrong(1)], idk: [true, true] },
+  { ...legacy, idk: Array(legacy.qs.length + 1).fill(false) }
+]) assert.equal(CFA.validSession(roundTrip(invalid)), false);
 for (const invalid of [
   null, {}, { ...legacy, mod: 'constructor' }, { ...legacy, i: legacy.qs.length },
   { ...timed, limit: 0 }, { ...timed, review: 'yes' }, { ...timed, flags: [1] },

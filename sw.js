@@ -1,7 +1,7 @@
 /* Offline support. Network first, so a fresh copy is used whenever there is a connection;
    the cached copy is the fallback on the train. Bump the version when files are renamed. */
-const CACHE = 'cfa27-v2';
-const CORE = ['./', 'index.html', 'css/app.css?v=2', 'js/core.js?v=2', 'js/progress.js?v=2', 'js/ui.js?v=2', 'assets/skyline.svg', 'assets/apple-touch-icon.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest', 'assets/favicon.svg',
+const CACHE = 'cfa27-v3';
+const CORE = ['./', 'index.html', 'css/app.css?v=3', 'js/core.js?v=3', 'js/progress.js?v=3', 'js/ui.js?v=3', 'assets/skyline.svg', 'assets/apple-touch-icon.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest', 'assets/favicon.svg',
   'data/01-quant.js', 'data/02-economics.js', 'data/03-corporate-finance.js', 'data/04-fsa.js', 'data/05-equities.js',
   'data/06-fixed-income.js', 'data/07-derivatives.js', 'data/08-alternatives.js', 'data/09-portfolio.js', 'data/10-ethics.js',
   'assets/fonts/ibm-plex-sans-latin-400-normal.woff2', 'assets/fonts/ibm-plex-sans-latin-500-normal.woff2', 'assets/fonts/ibm-plex-sans-latin-600-normal.woff2',
